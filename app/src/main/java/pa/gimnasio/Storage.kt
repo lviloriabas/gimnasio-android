@@ -16,13 +16,14 @@ import kotlinx.serialization.json.jsonObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-@Serializable data class Archive(val book:Book,val pending:List<Change>,val draft:Workout?,val logs:Map<Long,SessionLog> = emptyMap())
+@Serializable data class Archive(val book:Book,val pending:List<Change>,val draft:Workout?,val logs:Map<Long,SessionLog> = emptyMap(),val frequency:Int?=null)
 @Serializable data class Local(
     val pending:List<Change> = emptyList(), val draft:Workout?=null,
     val email:String="", val drive:Boolean=false, val theme:Int=0, val dynamic:Boolean=true,
     val timer:Boolean=false,val health:Boolean=false,val healthQueue:List<Weight> = emptyList(),
     val english:Boolean=false, val monthFirst:Boolean=false, val alpha:Boolean=true,
-    val backupDue:Boolean=false,val status:String="", val synced:Long=0, val backed:Long=0
+    val backupDue:Boolean=false,val status:String="", val synced:Long=0, val backed:Long=0,
+    val frequency:Int=DEFAULT_FREQUENCY
 )
 data class State(val book:Book,val local:Local,val logs:Map<Long,SessionLog> = emptyMap()) {
     val history by lazy { book.history+local.pending.flatMap { it.session?.rows.orEmpty() } }
@@ -143,7 +144,9 @@ class Sync(context:Context,params:WorkerParameters):CoroutineWorker(context,para
                 val saved=api.restore()
                 if(active()) store.update {
                     guard(it.local.pending.isEmpty() && it.local.draft==null,"Termina los registros locales antes de restaurar.")
-                    State(saved.book,it.local.copy(draft=saved.draft,pending=saved.pending,status="Copia restaurada. Revisa y sincroniza."),saved.logs)
+                    State(saved.book,it.local.copy(draft=saved.draft,pending=saved.pending,
+                        frequency=saved.frequency?.takeIf { n -> n in 1..DAILY } ?: it.local.frequency,
+                        status="Copia restaurada. Revisa y sincroniza."),saved.logs)
                 }
                 return@withContext Result.success()
             }
@@ -164,7 +167,7 @@ class Sync(context:Context,params:WorkerParameters):CoroutineWorker(context,para
             if(start.local.drive && active() && store.state.value.local.backupDue) {
                 backup=true
                 val current=store.state.value
-                api.backup(Archive(current.book,current.local.pending,current.local.draft,current.logs))
+                api.backup(Archive(current.book,current.local.pending,current.local.draft,current.logs,current.local.frequency))
                 if(active()) store.edit { it.copy(backed=now(),backupDue=false,status="") }
             }
             Result.success()

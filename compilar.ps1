@@ -24,9 +24,9 @@ try {
         $tasks += 'assembleDebug'
     }
     & .\gradlew.bat @tasks
-    if ($LASTEXITCODE -ne 0) { throw 'Error al probar o compilar Gimnasio.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Error al probar o compilar Gym Tracker.' }
     if ($Personal) {
-        Copy-Item -LiteralPath app/build/outputs/apk/personal/app-personal.apk -Destination Gimnasio.apk
+        Copy-Item -LiteralPath app/build/outputs/apk/personal/app-personal.apk -Destination 'Gym Tracker.apk'
     }
 } finally {
     Pop-Location

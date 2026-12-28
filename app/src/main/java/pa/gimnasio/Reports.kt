@@ -152,7 +152,7 @@ private data class Region(val key:String,val path:Path)
                     Gap(4)
                     Caption(listOfNotNull(ui.exercises(rows.size),ui.sets(rows.sumOf { it.sets.size }),
                         session.duration?.let { elapsed(it) }).joinToString(", "))
-                    if(!expanded && query.isNotBlank()) Caption(shown.joinToString { ui.name(it.name) })
+                    if(!expanded && query.isNotBlank()) Caption(shown.joinToString("\n") { it.name })
                 }
                 Icon(if(expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     ui("Detalles de sesión","Workout details"))
@@ -162,15 +162,18 @@ private data class Region(val key:String,val path:Path)
                     shown.forEach { row ->
                         HorizontalDivider(color=colors.outlineVariant)
                         Column(Modifier.fillMaxWidth().padding(vertical=14.dp)) {
-                            Text(ui.name(row.name),Modifier.semantics { heading() },fontWeight=FontWeight.SemiBold)
+                            Text(row.name,Modifier.semantics { heading() },fontWeight=FontWeight.SemiBold)
                             Gap(4)
                             val sets=row.historySets(ui)
                             val timed=sets.any { it.time!=null }
                             sets.forEachIndexed { i,set ->
                                 val gap=session.interval(row.name,i)
                                 if(gap!=null && gap.previous!=row.name) {
-                                    Caption((if(gap.untilOpen) ui("Cambio desde ","Switch from ") else ui("Desde la serie de ","Since set of "))+
-                                        ui.name(gap.previous)+", "+elapsed(gap.seconds))
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                        Caption((if(gap.untilOpen) ui("Cambio desde ","Switch from ") else ui("Desde la serie de ","Since set of "))+
+                                            gap.previous,Modifier.weight(1f))
+                                        Caption(elapsed(gap.seconds))
+                                    }
                                 }
                                 Row(Modifier.fillMaxWidth().padding(vertical=3.dp).semantics(mergeDescendants=true) {},
                                     verticalAlignment=Alignment.CenterVertically) {
@@ -227,7 +230,7 @@ private data class Region(val key:String,val path:Path)
         if(page==0) {
             item {
                 Row(Modifier.fillMaxWidth().clickable { picker=true }.heightIn(min=52.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Heading(ui.name(selected),Modifier.weight(1f))
+                    Heading(selected,Modifier.weight(1f))
                     Icon(Icons.Rounded.ExpandMore,ui("Elegir ejercicio","Choose exercise"))
                 }
                 if(rows.isEmpty()) Caption(ui("Este ejercicio aún no tiene registros.","No entries for this exercise yet."))
@@ -241,7 +244,7 @@ private data class Region(val key:String,val path:Path)
                 }
             }
             items(rows.asReversed().take(20)) { row ->
-                Gap();Heading(ui.date(row.day));Caption(ui.summary(row));Gap();HorizontalDivider()
+                Gap();Heading(ui.date(row.day));SetSummary(row);Gap();HorizontalDivider()
             }
         } else {
             item {

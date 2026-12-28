@@ -7,7 +7,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-// Only presentation uses aliases. Plans, SQLite, receipts and spreadsheet rows keep their original keys.
+// Aliases are search terms only. Exercise labels and sorting use the original sheet keys.
 internal val exerciseNames = mapOf(
     "Abdominales en máquina" to "Machine crunch",
     "Abductores" to "Hip abduction",
@@ -145,12 +145,10 @@ data class Ui(val english:Boolean=false, val monthFirst:Boolean=false) {
     fun kg(value:Double) = value.kgText().let { if(english) it.replace(',','.') else it }
     fun sets(n:Int) = if(english) if(n==1) "1 set" else "$n sets" else seriesLabel(n)
     fun exercises(n:Int) = if(n==1) this("1 ejercicio","1 exercise") else this("$n ejercicios","$n exercises")
-    fun name(key:String) = if(english) exerciseNames[key] ?: anatomyAndPlans[key] ?: key else spanishNames[key] ?: key
-    fun lift(s:Lift) = if(!english) s.label else (if(s.missingKg) "Unweighted" else kg(s.kg)+" kg")+", "+s.reps.fmt()+" reps"
-    fun summary(r:Entry,compact:Boolean=false):String {
-        val lines=r.sets.map(::lift)
-        return if(compact && lines.distinct().size==1) lines.first() else lines.joinToString("\n")
-    }
+    fun name(key:String) = if(english) anatomyAndPlans[key] ?: key else key
+    fun load(s:Lift)=if(s.missingKg) this("Sin carga","Unweighted") else kg(s.kg)+" kg"
+    fun reps(s:Lift)=s.reps.fmt().let { if(english) it else it.replace('.',',') }+
+        if(s.reps==1.0) " rep" else " reps"
     fun matches(key:String,query:String):Boolean {
         if(query.isBlank()) return true
         fun norm(s:String)=Normalizer.normalize(s,Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"").lowercase()
@@ -160,7 +158,7 @@ data class Ui(val english:Boolean=false, val monthFirst:Boolean=false) {
     fun <T> ordered(items:List<T>,alpha:Boolean,key:(T)->String):List<T> {
         if(!alpha) return items
         val collator=Collator.getInstance(Locale.forLanguageTag(this("es","en"))).apply { strength=Collator.PRIMARY }
-        return items.sortedWith { a,b -> collator.compare(name(key(a)),name(key(b))) }
+        return items.sortedWith { a,b -> collator.compare(key(a),key(b)) }
     }
     fun hint(value:String):String {
         if(!english) return value

@@ -115,7 +115,7 @@ fun Plan.focus()=if(day.startsWith("Día ") && day.contains("("))
                 d.goals.forEach { (key,n) ->
                     val max=s.book.catalog.getValue(key).maxSets
                     Column {
-                        Text(ui.name(key),fontWeight=FontWeight.Medium)
+                        Text(key,fontWeight=FontWeight.Medium)
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             IconButton({change(i,d.copy(goals=d.goals+(key to n-1)))},enabled=n>1) { Icon(Icons.Rounded.Remove,ui("Menos","Less")) }
                             Text(ui.sets(n))

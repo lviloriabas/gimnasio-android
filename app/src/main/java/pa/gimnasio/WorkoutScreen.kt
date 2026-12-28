@@ -120,10 +120,12 @@ import kotlinx.coroutines.*
                 if(done) Icon(Icons.Rounded.CheckCircle,ui("Completado","Completed"),Modifier.width(36.dp),tint=colors.primary)
                 else if(w!=null) Icon(Icons.Rounded.RadioButtonUnchecked,null,Modifier.width(36.dp),tint=colors.outlineVariant)
                 Column(Modifier.weight(1f)) {
-                    Text(ui.name(ex.name),style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
+                    Text(ex.name,style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
                     Gap(3)
-                    val details=if(r.sets.isEmpty()) ui.name(ex.group) else ui.summary(r,compact=true)
-                    Caption(if(s.local.timer && r.sets.isEmpty()) details+ui(", descanso ",", rest ")+elapsed(ex.rest.toLong()) else details)
+                    if(r.sets.isEmpty()) {
+                        Caption(ui.name(ex.group))
+                        if(s.local.timer) Caption(ui("Descanso ","Rest ")+elapsed(ex.rest.toLong()))
+                    } else SetSummary(r,compact=true)
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(horizontalAlignment=Alignment.End) {
@@ -143,7 +145,7 @@ import kotlinx.coroutines.*
         ui("Borrar","Clear"),{reset=false}) { db.edit { it.copy(draft=it.draft?.clear()) } }
     remove?.let { key ->
         Confirm(ui("¿Quitar ejercicio?","Remove exercise?"),
-            ui("Se quitará ${ui.name(key)} con sus series solo de esta sesión.","Remove ${ui.name(key)} and its sets from this workout only."),
+            ui("Se quitará $key con sus series solo de esta sesión.","Remove $key and its sets from this workout only."),
             ui("Quitar","Remove"),{remove=null}) { db.edit { it.copy(draft=it.draft?.without(key)) } }
     }
     if(choose) ProgramPicker(s,db,{choose=false},{choose=false;create()})
@@ -162,15 +164,15 @@ import kotlinx.coroutines.*
                     if(set!=null && index==r.sets.size && index+1>=r.target) name=null
                 }
             } else {
-                Text(ui.name(ex.name),style=fonts.titleLarge,fontWeight=FontWeight.Bold)
+                Text(ex.name,style=fonts.titleLarge,fontWeight=FontWeight.Bold)
                 Caption(ui.sets(r.target)+", "+ex.low+"–"+ex.high+" reps")
                 Anatomy(ex.muscles,Modifier.fillMaxWidth().height(220.dp))
                 Heading(ui.name(ex.group))
                 val other=ex.muscles.filterKeys { it!=ex.group }.keys
                 if(other.isNotEmpty()) Caption(ui("También trabaja ","Also works ")+other.joinToString(", ") { ui.name(it) }.lowercase())
                 if(last!=null) {
-                    Heading(ui("Última vez, ","Last time, ")+ui.date(last.day))
-                    Text(ui.summary(last))
+                    Heading(ui.date(last.day))
+                    SetSummary(last)
                 }
                 if(remote && ex.hint.isNotBlank()) { Caption(ui.hint(ex.hint)) }
                 Action(ui("Empezar con este ejercicio","Start with this exercise")) { start() }
@@ -178,6 +180,21 @@ import kotlinx.coroutines.*
         }
     }
 }
+@Composable internal fun SetSummary(row:Entry,compact:Boolean=false) {
+    val ui=LocalUi.current
+    val lines=row.sets.map { ui.load(it) to ui.reps(it) }
+    val displayed=if(compact && lines.distinct().size==1) lines.take(1) else lines
+    Column {
+        displayed.forEach { (load,reps) ->
+            Row(Modifier.semantics(mergeDescendants=true) {},horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+                Caption(load,Modifier.widthIn(min=74.dp))
+                Caption(reps)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable fun SetEditor(row:Entry,ex:Exercise,last:Entry?,remote:Boolean,timer:Boolean,started:Long,remove:()->Unit,save:(Int,Lift?)->Unit) {
     val ui=LocalUi.current
     var edit by remember(row.sets) { mutableStateOf<Int?>(null) }
@@ -191,32 +208,48 @@ import kotlinx.coroutines.*
     val remaining=ex.rest-(tick-lastTime)/1000
     LaunchedEffect(started) { while(true) { tick=now();delay(1000) } }
     Row(verticalAlignment=Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(ui.name(ex.name),style=fonts.titleLarge,fontWeight=FontWeight.Bold)
-            Caption(ui("Serie ","Set ")+(index+1).coerceAtMost(ex.maxSets)+ui(" de "," of ")+maxOf(row.target,(index+1).coerceAtMost(ex.maxSets))+
-                ui(", objetivo ",", target ")+ex.low+"–"+ex.high+" reps")
-        }
+        Text(ex.name,Modifier.weight(1f),style=fonts.titleLarge,fontWeight=FontWeight.Bold)
         IconButton(remove) { Icon(Icons.Rounded.DeleteOutline,ui("Quitar ejercicio","Remove exercise")) }
         IconButton({info=!info}) { Icon(Icons.Rounded.Info,ui("Detalles del ejercicio","Exercise details")) }
+    }
+    val current=(index+1).coerceAtMost(ex.maxSets)
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text(ui("Serie ","Set ")+current+ui(" de "," of ")+maxOf(row.target,current),style=fonts.labelLarge,color=colors.primary)
+        VerticalDivider(Modifier.height(16.dp))
+        Caption(ui("Objetivo ","Target ")+ex.low+"–"+ex.high+" reps",Modifier.weight(1f))
     }
     AnimatedVisibility(info) {
         Column {
             Anatomy(ex.muscles,Modifier.fillMaxWidth().height(170.dp))
             Heading(ui.name(ex.group))
             if(remote && ex.hint.isNotBlank()) { Caption(ui.hint(ex.hint)) }
-            if(last!=null) Caption(ui.date(last.day)+", "+ui.summary(last))
+            if(last!=null) { Heading(ui.date(last.day));SetSummary(last) }
         }
     }
     if(row.sets.isNotEmpty()) {
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             row.sets.forEachIndexed { i,set ->
-                FilterChip(edit==i,{edit=if(edit==i) null else i},{Text("${i+1}. "+ui.lift(set))},shape=CircleShape)
+                FilterChip(edit==i,{edit=if(edit==i) null else i},{
+                    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        Text(ui("Serie ","Set ")+(i+1))
+                        Text(ui.load(set))
+                        Text(ui.reps(set))
+                    }
+                },shape=CircleShape)
             }
         }
     }
     if(index>=ex.maxSets) { Caption(ui("Toca una serie para corregirla.","Tap a set to edit it."));return }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-        Caption(if(reference!=null) ui("Anterior  ","Previous  ")+ui.lift(reference) else ui("Sin serie anterior","No previous set"))
+        FlowRow(Modifier.weight(1f).padding(end=8.dp).semantics(mergeDescendants=true) {},
+            horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            if(reference==null) Caption(ui("Sin serie anterior","No previous set"))
+            else {
+                Caption(ui("Anterior","Previous"))
+                Text(ui.load(reference),style=fonts.labelLarge)
+                Text(ui.reps(reference),style=fonts.labelLarge)
+            }
+        }
         val time=if(timer && remaining>0) ui("Descanso  ","Rest  ")+elapsed(remaining)
             else elapsed((tick-started)/1000)
         Text(time,color=colors.primary,style=fonts.labelLarge)

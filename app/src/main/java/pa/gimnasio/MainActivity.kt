@@ -101,7 +101,7 @@ val edge=Modifier.padding(horizontal=20.dp)
             LazyColumn(Modifier.weight(1f),state=list) {
                 items(results,key={it.name}) { ex ->
                     Column(Modifier.fillMaxWidth().clickable { select(ex) }.padding(vertical=13.dp)) {
-                        Text(ui.name(ex.name),style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
+                        Text(ex.name,style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
                         if(ex.name!=ex.group) Caption(ui.name(ex.group))
                     }
                     HorizontalDivider(color=colors.outlineVariant.copy(alpha=.5f))

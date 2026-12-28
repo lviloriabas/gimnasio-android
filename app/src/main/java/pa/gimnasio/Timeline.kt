@@ -41,3 +41,20 @@ fun sessions(entries:List<Entry>,logs:Map<Long,SessionLog>):Map<LocalDate,List<H
         }
         HistorySession(start,log?.plan,rows,events)
     }.groupBy { date(it.start) }
+
+internal data class HistorySet(val label:String,val load:String,val reps:String,val time:String?)
+
+internal fun Entry.historySets(ui:Ui):List<HistorySet> {
+    // Preserve original column numbers when a spreadsheet row skips a set.
+    val slots=cells.chunked(2).mapIndexedNotNull { i,pair ->
+        if((pair.getOrNull(1) ?: 0.0)>0) i+1 else null
+    }.takeIf { it.size==sets.size }
+    return sets.mapIndexed { i,lift ->
+        val number=slots?.get(i) ?: i+1
+        val label=ui("Serie $number","Set $number")+
+            if(lift.type=="C") ui(" (calentamiento)"," (warm-up)") else ""
+        val load=if(lift.missingKg) ui("Sin carga","Unweighted") else ui.kg(lift.kg)+" kg"
+        val reps=lift.reps.fmt().let { if(ui.english) it else it.replace('.',',') }
+        HistorySet(label,load,reps+if(lift.reps==1.0) " rep" else " reps",lift.at.takeIf { it>0 }?.let(::clock))
+    }
+}

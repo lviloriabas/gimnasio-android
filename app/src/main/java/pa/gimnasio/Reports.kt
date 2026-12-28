@@ -162,33 +162,35 @@ private data class Region(val key:String,val path:Path)
                     shown.forEach { row ->
                         HorizontalDivider(color=colors.outlineVariant)
                         var detail by rememberSaveable(session.start,row.name) { mutableStateOf(false) }
-                        Row(Modifier.fillMaxWidth().clickable { detail=!detail }.padding(vertical=12.dp),
-                            verticalAlignment=Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(ui.name(row.name),fontWeight=FontWeight.Medium)
-                                if(!detail) Caption(ui.sets(row.sets.size)+if(row.sets.all { it.missingKg }) ""
-                                    else ui(", máx. ",", max ")+ui.kg(row.max)+" kg")
+                        Column(Modifier.fillMaxWidth().clickable { detail=!detail }.padding(vertical=12.dp)) {
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                Text(ui.name(row.name),Modifier.weight(1f),fontWeight=FontWeight.Medium)
+                                Icon(if(detail) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    ui("Intervalos y volumen","Intervals and volume"),tint=colors.onSurfaceVariant)
                             }
-                            Icon(if(detail) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,ui("Series","Sets"))
-                        }
-                        if(detail) {
-                            row.sets.forEachIndexed { i,lift ->
-                                val gap=session.interval(row.name,i)
+                            Gap(4)
+                            val sets=row.historySets(ui)
+                            val timed=sets.any { it.time!=null }
+                            sets.forEachIndexed { i,set ->
+                                val gap=if(detail) session.interval(row.name,i) else null
                                 if(gap!=null && gap.previous!=row.name) {
                                     Caption((if(gap.untilOpen) ui("Cambio desde ","Switch from ") else ui("Desde la serie de ","Since set of "))+
                                         ui.name(gap.previous)+", "+elapsed(gap.seconds))
                                 }
-                                Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
-                                    Text((i+1).toString(),Modifier.width(26.dp),color=colors.primary)
-                                    Text(ui.lift(lift),Modifier.weight(1f),style=fonts.bodyMedium)
-                                    if(lift.at>0) Caption(clock(lift.at))
+                                Row(Modifier.fillMaxWidth().padding(vertical=3.dp).semantics(mergeDescendants=true) {},
+                                    verticalAlignment=Alignment.CenterVertically) {
+                                    Text(set.label,Modifier.weight(1f),style=fonts.bodyMedium,color=colors.onSurfaceVariant)
+                                    Text(set.load,Modifier.weight(1.2f),style=fonts.bodyMedium,fontWeight=FontWeight.Medium)
+                                    Text(set.reps,Modifier.weight(1f),style=fonts.bodyMedium)
+                                    if(timed) Caption(set.time.orEmpty(),Modifier.weight(.75f))
                                 }
                                 if(gap!=null && gap.previous==row.name)
                                     Caption(ui("Entre registros, ","Between entries, ")+elapsed(gap.seconds))
                             }
-                            Gap(6)
-                            Caption(ui("Volumen ","Volume ")+ui.kg(row.volume)+" kg, "+ui("1RM est. ","est. 1RM ")+ui.kg(row.rm)+" kg")
-                            Gap()
+                            if(detail) {
+                                Gap(6)
+                                Caption(ui("Volumen ","Volume ")+ui.kg(row.volume)+" kg, "+ui("1RM est. ","est. 1RM ")+ui.kg(row.rm)+" kg")
+                            }
                         }
                     }
                 }

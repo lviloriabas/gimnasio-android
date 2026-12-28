@@ -36,13 +36,14 @@ import kotlinx.coroutines.*
     Surface(color=colors.surfaceContainer) {
         Column {
             LinearProgressIndicator({fraction},Modifier.fillMaxWidth())
-            Row(Modifier.fillMaxWidth().padding(start=6.dp,end=16.dp,top=6.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                IconButton(discard) { Icon(Icons.Rounded.DeleteOutline,ui("Descartar sesión","Discard workout")) }
+            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(elapsed(if(first==null) 0 else ((if(w.progress>=1f) last else tick)-first)/1000)+"   "+(w.progress*100).toInt()+"%",
                         style=fonts.titleMedium,fontWeight=FontWeight.Bold)
                     Caption(if(rest>0) ui("Descanso  ","Rest  ")+elapsed(rest) else ui.sets(w.count))
                 }
+                TextButton(discard,Modifier.heightIn(min=48.dp)) { Text(ui("Cancelar","Cancel"),color=colors.error) }
+                Spacer(Modifier.width(6.dp))
                 Button(finish,enabled=w.count>0) { Text(ui("Finalizar","Finish")) }
             }
         }

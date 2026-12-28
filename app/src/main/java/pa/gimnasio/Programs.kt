@@ -148,5 +148,5 @@ fun Plan.focus()=if(day.startsWith("Día ") && day.contains("("))
         }
     }
     if(discard) Confirm(ui("¿Salir sin guardar?","Leave without saving?"),ui("Se descartará esta rutina.","This routine will be discarded."),
-        ui("Descartar","Discard"),{discard=false},close)
+        ui("Descartar","Discard"),{discard=false},yes=close)
 }

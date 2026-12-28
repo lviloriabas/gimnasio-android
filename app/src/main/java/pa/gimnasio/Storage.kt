@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
     val backupDue:Boolean=false,val status:String="", val synced:Long=0, val backed:Long=0,
     val frequency:Int=DEFAULT_FREQUENCY,
     val accent:Int=0,val programs:List<Program> = emptyList(),val names:Map<String,String> = emptyMap(),
-    val selectedPlan:String=""
+    val selectedPlan:String="", val manualVisits:Set<Long> = emptySet()
 )
 data class State(val book:Book,val local:Local,val logs:Map<Long,SessionLog> = emptyMap()) {
     val history by lazy { book.history+local.pending.flatMap { it.session?.rows.orEmpty() } }
@@ -81,6 +81,11 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
     fun hasPrevious()=readableDatabase.rawQuery("SELECT 1 FROM data WHERE k='before-import'",null).use { it.moveToFirst() }
     fun previousBackup()=read("before-import")?.let { codec.decodeFromString<Archive>(it).checked() }
     fun message(s:String)=edit { it.copy(status=s) }
+
+    fun setVisit(day:java.time.LocalDate,marked:Boolean) {
+        update { it.withVisit(day,marked,date()) }
+        if(state.value.local.drive) enqueue(backup=true)
+    }
 
     fun finish() {
         update { s ->

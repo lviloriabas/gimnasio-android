@@ -69,13 +69,13 @@ val edge=Modifier.padding(horizontal=20.dp)
 @Composable fun Action(text:String,enabled:Boolean=true,click:()->Unit)=Button(click,Modifier.fillMaxWidth().heightIn(min=54.dp),enabled=enabled) {
     Text(text,style=fonts.titleMedium)
 }
-@Composable fun Confirm(title:String,body:String,label:String,close:()->Unit,yes:()->Unit) {
+@Composable fun Confirm(title:String,body:String,label:String,close:()->Unit,dismiss:String?=null,yes:()->Unit) {
     val ui=LocalUi.current
     Sheet(close) {
         Text(title,style=fonts.titleLarge)
         Text(body)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-            TextButton(close,Modifier.weight(1f).heightIn(min=50.dp)) { Text(ui("Cancelar","Cancel")) }
+            TextButton(close,Modifier.weight(1f).heightIn(min=50.dp)) { Text(dismiss ?: ui("Cancelar","Cancel")) }
             Button({close();yes()},Modifier.weight(1f).heightIn(min=50.dp)) { Text(label) }
         }
     }
@@ -193,7 +193,12 @@ val edge=Modifier.padding(horizontal=20.dp)
         page=1
         scope.launch { bars.showSnackbar(ui("Sesión guardada en este teléfono","Workout saved on this phone")) }
     }
-    if(discard) Confirm(ui("¿Descartar esta sesión?","Discard workout?"),ui("Se quitarán los ejercicios añadidos y todas las series de esta sesión. Tu historial se conservará.","Added exercises and all sets in this workout will be removed. Your history will be kept."),ui("Descartar","Discard"),{discard=false}) {
-        db.edit { it.copy(draft=null) }
+    if(discard && draft!=null) Confirm(
+        ui("¿Cancelar entrenamiento?","Cancel workout?"),
+        ui("Se descartarán los ejercicios y las series de esta sesión. Tu historial y tu racha se mantienen.",
+            "This workout and its sets will be discarded. Your history and streak will stay the same."),
+        ui("Salir sin guardar","Exit without saving"),{discard=false},ui("Seguir entrenando","Keep training")) {
+        db.configure { it.cancelWorkout() }
+        scope.launch { bars.showSnackbar(ui("Entrenamiento cancelado","Workout canceled")) }
     }
 }

@@ -62,11 +62,12 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
 }
 
 @Composable fun AttendanceCard(
-    data:Attendance, selected:LocalDate?, change:(Int)->Unit, select:(LocalDate)->Unit
+    data:Attendance, selected:LocalDate?, mark:(LocalDate,Boolean)->Unit, change:(Int)->Unit, select:(LocalDate)->Unit
 ) {
     val ui=LocalUi.current
     var frequencyOpen by rememberSaveable { mutableStateOf(false) }
     var calendarOpen by rememberSaveable { mutableStateOf(false) }
+    var pick by rememberSaveable { mutableStateOf<Long?>(null) }
     val n=data.thisWeek
     val goal=data.frequency
     val best=data.best.firstOrNull()?.periods ?: 0
@@ -91,7 +92,10 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
                 }
             }
             WeekLabels()
-            DateRow(List(7) { data.monday.plusDays(it.toLong()) },data,selected,select)
+            DateRow(List(7) { data.monday.plusDays(it.toLong()) },data,selected) { day ->
+                if(day in data.visits && day !in data.manual) select(day)
+                else { pick=day.toEpochDay(); calendarOpen=true }
+            }
             Row(Modifier.fillMaxWidth().padding(start=6.dp),verticalAlignment=Alignment.CenterVertically) {
                 val progress=when {
                     data.daily -> if(data.met) ui("Hoy completado","Done today") else ui("Hoy pendiente","Today pending")
@@ -103,7 +107,7 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
                     Spacer(Modifier.width(6.dp))
                 }
                 Text(progress,Modifier.weight(1f),style=fonts.bodyMedium,color=colors.onSurfaceVariant)
-                TextButton({calendarOpen=true},contentPadding=PaddingValues(horizontal=6.dp)) {
+                TextButton({pick=null;calendarOpen=true},contentPadding=PaddingValues(horizontal=6.dp)) {
                     Icon(Icons.Rounded.CalendarMonth,null,Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(ui("Calendario","Calendar"))
@@ -113,8 +117,8 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
     }
     if(frequencyOpen) Sheet({frequencyOpen=false}) {
         Heading(ui("Frecuencia","Frequency"))
-        Caption(ui("Cada fecha con una sesión guardada cuenta una vez. Las semanas van de lunes a domingo.",
-            "Each date with a saved workout counts once. Weeks run from Monday to Sunday."))
+        Caption(ui("Cada día con entrenamiento o asistencia manual cuenta una vez. Las semanas van de lunes a domingo.",
+            "Workouts and manual visits count once per day. Weeks run from Monday to Sunday."))
         Column(Modifier.selectableGroup()) {
             for(i in 1..DAILY) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
@@ -132,7 +136,8 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
             "Changing the frequency recalculates streaks across your full history."))
     }
     if(calendarOpen) Sheet({calendarOpen=false}) {
-        VisitCalendar(data,selected) { day -> calendarOpen=false;select(day) }
+        VisitCalendar(data,selected,pick?.let(LocalDate::ofEpochDay),mark,
+            choose={ pick=it.toEpochDay() }) { day -> calendarOpen=false;select(day) }
     }
 }
 
@@ -182,12 +187,17 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
             val chosen=day==selected
             val description=listOfNotNull(ui.date(day),
                 if(today) ui("Hoy","Today") else null,
-                if(visited) ui("Entrenamiento","Workout") else null).joinToString(", ")
-            val action=if(visited) Modifier.clip(CircleShape).clickable(role=Role.Button,
-                onClickLabel=ui("Ver sesiones","View workouts")) { select(day) } else Modifier
+                if(day in data.manual) ui("Asistencia manual","Manual visit") else if(visited) ui("Entrenamiento","Workout") else null).joinToString(", ")
+            val label=when {
+                day in data.manual -> ui("Editar asistencia","Edit visit")
+                visited -> ui("Ver sesiones","View workouts")
+                else -> ui("Marcar asistencia","Mark visit")
+            }
+            val action=if(day<=data.today) Modifier.clip(CircleShape).clickable(role=Role.Button,
+                onClickLabel=label) { select(day) } else Modifier
             Box(Modifier.weight(1f).heightIn(min=48.dp).then(action).semantics(mergeDescendants=true) {
                 contentDescription=description
-                if(visited) this.selected=chosen
+                if(day<=data.today) this.selected=chosen
             },contentAlignment=Alignment.Center) {
                 val ring=when {
                     chosen -> Modifier.border(2.dp,colors.tertiary,CircleShape)
@@ -195,11 +205,16 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
                     else -> Modifier
                 }
                 Box(Modifier.size(40.dp).then(ring),contentAlignment=Alignment.Center) {
-                    val fill=if(visited) Modifier.background(colors.primary,CircleShape) else Modifier
+                    val fill=when {
+                        day in data.manual -> Modifier.background(colors.primaryContainer,RoundedCornerShape(9.dp))
+                        visited -> Modifier.background(colors.primary,CircleShape)
+                        else -> Modifier
+                    }
                     Box(Modifier.size(32.dp).then(fill),contentAlignment=Alignment.Center) {
                         Text(day.dayOfMonth.toString(),Modifier.clearAndSetSemantics {},
                             style=fonts.labelLarge,fontWeight=if(visited || today) FontWeight.Bold else FontWeight.Normal,
                             color=when {
+                                day in data.manual -> colors.onPrimaryContainer
                                 visited -> colors.onPrimary
                                 today -> colors.primary
                                 day>data.today -> colors.onSurfaceVariant.copy(alpha=.52f)
@@ -212,12 +227,13 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
     }
 }
 
-@Composable private fun VisitCalendar(data:Attendance,selected:LocalDate?,select:(LocalDate)->Unit) {
+@Composable private fun VisitCalendar(data:Attendance,selected:LocalDate?,pick:LocalDate?,
+    mark:(LocalDate,Boolean)->Unit,choose:(LocalDate)->Unit,select:(LocalDate)->Unit) {
     val ui=LocalUi.current
     val current=YearMonth.from(data.today)
-    val oldest=YearMonth.from(data.visits.minOrNull() ?: data.today)
+    val oldest=YearMonth.of(1,1)
     val months=ChronoUnit.MONTHS.between(oldest,current).toInt()
-    val initial=YearMonth.from(selected ?: data.today)
+    val initial=YearMonth.from(pick ?: selected ?: data.today)
     val pager=rememberPagerState(
         initialPage=ChronoUnit.MONTHS.between(oldest,initial).toInt().coerceIn(0,months),
         pageCount={months+1}
@@ -225,6 +241,7 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
     val scope=rememberCoroutineScope()
     val index=pager.currentPage
     val month=oldest.plusMonths(index.toLong())
+    val editing=pick?.takeIf { it<=data.today && YearMonth.from(it)==month && (it !in data.visits || it in data.manual) }
     val count=data.visits.count { YearMonth.from(it)==month }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Heading(ui("Calendario","Calendar"),Modifier.weight(1f))
@@ -249,9 +266,26 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
             val weeks=remember(oldest,page) { calendarWeeks(oldest.plusMonths(page.toLong())) }
             // Reserve six weeks so month navigation stays under the same fingertip.
             Column(Modifier.heightIn(min=288.dp),verticalArrangement=Arrangement.SpaceEvenly) {
-                for(week in weeks) DateRow(week,data,selected,select)
+                for(week in weeks) DateRow(week,data,editing ?: selected) { day ->
+                    if(day in data.visits && day !in data.manual) select(day) else choose(day)
+                }
             }
         }
+    }
+    if(editing!=null) {
+        val marked=editing in data.manual
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Heading(ui.date(editing))
+                Caption(if(marked) ui("Asistencia manual","Manual visit") else ui("Sin sesión","No workout"))
+            }
+            FilledTonalButton({mark(editing,!marked)}) {
+                Text(if(marked) ui("Quitar marca","Remove visit") else ui("Marcar asistencia","Mark visit"))
+            }
+        }
+    } else {
+        Caption(ui("Toca un día para marcar asistencia o ver sus entrenamientos.",
+            "Tap a day to mark a visit or see its workouts."))
     }
     Caption(when(count) {
         0 -> ui("Sin visitas este mes","No visits this month")

@@ -88,11 +88,11 @@ private data class Region(val key:String,val path:Path)
     var query by rememberSaveable { mutableStateOf("") }
     val all=remember(s.history,s.logs) { sessions(s.history,s.logs) }
     val today=historyToday()
-    val visits=remember(all,today,s.local.frequency) {
-        attendance(all.keys,today,s.local.frequency)
+    val visits=remember(all,today,s.local.frequency,s.local.manualVisits) {
+        attendance(all.keys,today,s.local.frequency,s.local.manualVisits)
     }
     var dateFilter by rememberSaveable { mutableStateOf<Long?>(null) }
-    val selected=dateFilter?.let(LocalDate::ofEpochDay)?.takeIf { it in visits.visits }
+    val selected=dateFilter?.let(LocalDate::ofEpochDay)?.takeIf { it in all }
     androidx.activity.compose.BackHandler(enabled=selected!=null) { dateFilter=null }
     val days=remember(all,query,ui,selected) {
         all.filterKeys { selected==null || it==selected }.mapValues { (_,list) -> list.filter { w->w.rows.any { ui.matches(it.name,query) } } }
@@ -100,7 +100,7 @@ private data class Region(val key:String,val path:Path)
     }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp,vertical=6.dp)) {
         item(key="attendance") {
-            AttendanceCard(visits,selected,change={ n -> db.edit { it.copy(frequency=n) } }) { day ->
+            AttendanceCard(visits,selected,mark=db::setVisit,change={ n -> db.edit { it.copy(frequency=n) } }) { day ->
                 dateFilter=if(day==selected) null else day.toEpochDay()
                 query=""
             }

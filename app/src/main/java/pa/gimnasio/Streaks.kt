@@ -14,7 +14,8 @@ data class Attendance(
     val visits:Set<LocalDate>,
     val thisWeek:Int,
     val current:Int,
-    val best:List<Streak>
+    val best:List<Streak>,
+    val manual:Set<LocalDate> = emptySet()
 ) {
     val monday:LocalDate get() = today.with(DayOfWeek.MONDAY)
     val daily:Boolean get() = frequency==DAILY
@@ -23,9 +24,13 @@ data class Attendance(
 
 // Work with dates rather than millis so sessions, split spreadsheet blocks and retries on
 // the same day count once. Rest days are never written into the workout log.
-fun attendance(days:Collection<LocalDate>, today:LocalDate, frequency:Int):Attendance {
+fun attendance(days:Collection<LocalDate>, today:LocalDate, frequency:Int, marks:Set<Long> = emptySet()):Attendance {
     require(frequency in 1..DAILY)
     val visits=days.filterTo(sortedSetOf()) { it<=today }
+    val manual=marks.mapNotNullTo(mutableSetOf()) { key ->
+        LocalDate.ofEpochDay(key).takeIf { it<=today && it !in visits }
+    }
+    visits.addAll(manual)
     val monday=today.with(DayOfWeek.MONDAY)
     val weekly=visits.groupBy { it.with(DayOfWeek.MONDAY) }
     val daily=frequency==DAILY
@@ -46,7 +51,7 @@ fun attendance(days:Collection<LocalDate>, today:LocalDate, frequency:Int):Atten
     // The open period can extend a streak immediately, but it cannot break it until it closes.
     val current=if(previous==period || previous==period.minusDays(stride)) runs.last().periods else 0
     val best=runs.sortedWith(compareByDescending<Streak> { it.periods }.thenByDescending { it.last }).take(3)
-    return Attendance(today,frequency,visits,weekly[monday].orEmpty().size,current,best)
+    return Attendance(today,frequency,visits,weekly[monday].orEmpty().size,current,best,manual)
 }
 
 // Monday-first, with blank cells at the edges so numbers never belong to another month.
@@ -58,3 +63,12 @@ fun calendarWeeks(month:YearMonth):List<List<LocalDate?>> {
         if(month.isValidDay(day)) month.atDay(day) else null
     }.chunked(7)
 }
+
+internal fun State.withVisit(day:LocalDate,marked:Boolean,today:LocalDate):State {
+    if(day>today || history.any { it.day==day }) return this
+    val key=day.toEpochDay()
+    val visits=if(marked) local.manualVisits+key else local.manualVisits-key
+    return copy(local=local.copy(manualVisits=visits))
+}
+
+internal fun Local.cancelWorkout()=copy(draft=null)

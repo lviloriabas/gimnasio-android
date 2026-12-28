@@ -60,11 +60,15 @@ class MainActivity:ComponentActivity() {
                         background=Color(0xFFF8FBF8),surface=Color(0xFFF8FBF8),
                         surfaceContainer=Color(0xFFECF3EF),surfaceContainerHigh=Color(0xFFE2EDE7))
                 }
-                MaterialTheme(colorScheme=scheme,shapes=Shapes(small=RoundedCornerShape(20.dp),medium=RoundedCornerShape(24.dp),large=RoundedCornerShape(30.dp))) { App(db,s) }
+                MaterialTheme(colorScheme=scheme,shapes=Shapes(small=RoundedCornerShape(20.dp),medium=RoundedCornerShape(24.dp),large=RoundedCornerShape(30.dp))) {
+                    val ui=remember(s.local.english,s.local.monthFirst) { Ui(s.local.english,s.local.monthFirst) }
+                    CompositionLocalProvider(LocalUi provides ui, LocalAlpha provides s.local.alpha) { App(db,s) }
+                }
             }
         }
     }
 }
+val LocalAlpha=staticCompositionLocalOf { true }
 val colors @Composable get()=MaterialTheme.colorScheme
 val fonts @Composable get()=MaterialTheme.typography
 val edge=Modifier.padding(horizontal=20.dp)
@@ -75,11 +79,12 @@ val edge=Modifier.padding(horizontal=20.dp)
     Text(text,style=fonts.titleMedium)
 }
 @Composable fun Confirm(title:String,body:String,label:String,close:()->Unit,yes:()->Unit) {
+    val ui=LocalUi.current
     Sheet(close) {
         Text(title,style=fonts.titleLarge)
         Text(body)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-            TextButton(close,Modifier.weight(1f).heightIn(min=50.dp)) { Text("Cancelar") }
+            TextButton(close,Modifier.weight(1f).heightIn(min=50.dp)) { Text(ui("Cancelar","Cancel")) }
             Button({close();yes()},Modifier.weight(1f).heightIn(min=50.dp)) { Text(label) }
         }
     }
@@ -87,22 +92,26 @@ val edge=Modifier.padding(horizontal=20.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun Catalog(title:String,choices:List<Exercise>,close:()->Unit,select:(Exercise)->Unit) {
+    val ui=LocalUi.current
+    val alpha=LocalAlpha.current
     var q by rememberSaveable { mutableStateOf("") }
-    val results=choices.filter { it.name.contains(q.trim(),true) || it.group.contains(q.trim(),true) }
+    val results=remember(choices,q,ui,alpha) {
+        ui.ordered(choices.filter { ui.matches(it.name,q) || ui.matches(it.group,q) },alpha) { it.name }
+    }
     val list=rememberLazyListState()
     LaunchedEffect(q) { list.scrollToItem(0) }
     ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)) {
         Column(edge.fillMaxWidth().fillMaxHeight(.82f)) {
             Text(title,style=fonts.titleLarge,fontWeight=FontWeight.SemiBold)
             Gap()
-            SearchInput(q,"Ejercicio o músculo") {q=it}
+            SearchInput(q,ui("Ejercicio o músculo","Exercise or muscle")) {q=it}
             Gap()
-            if(results.isEmpty()) Caption("Sin ejercicios para esta búsqueda.")
+            if(results.isEmpty()) Caption(ui("Sin ejercicios para esta búsqueda.","No matching exercises."))
             LazyColumn(Modifier.weight(1f),state=list) {
                 items(results,key={it.name}) { ex ->
                     Column(Modifier.fillMaxWidth().clickable { select(ex) }.padding(vertical=13.dp)) {
-                        Text(ex.name,style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
-                        if(ex.name!=ex.group) Caption(ex.group)
+                        Text(ui.name(ex.name),style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
+                        if(ex.name!=ex.group) Caption(ui.name(ex.group))
                     }
                     HorizontalDivider(color=colors.outlineVariant.copy(alpha=.5f))
                 }
@@ -124,7 +133,8 @@ val edge=Modifier.padding(horizontal=20.dp)
             focusedContainerColor=colors.surfaceContainerHigh,unfocusedContainerColor=colors.surfaceContainer))
 }
 @Composable fun App(db:Store,s:State) {
-    val pages=listOf("Entrenar","Historial","Progreso","Peso")
+    val ui=LocalUi.current
+    val pages=listOf(ui("Entrenar","Train"),ui("Historial","History"),ui("Progreso","Progress"),ui("Peso","Weight"))
     val icons=listOf(Icons.Rounded.FitnessCenter,Icons.Rounded.History,Icons.AutoMirrored.Rounded.ShowChart,Icons.Rounded.MonitorWeight)
     var page by rememberSaveable { mutableIntStateOf(0) }
     var settings by rememberSaveable { mutableStateOf(false) }
@@ -140,22 +150,22 @@ val edge=Modifier.padding(horizontal=20.dp)
         topBar={
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start=20.dp,end=8.dp).heightIn(min=64.dp),
                 verticalAlignment=Alignment.CenterVertically) {
-                if(settings) IconButton({settings=false}) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Volver") }
-                Text(if(settings) "Ajustes" else pages[page],Modifier.weight(1f),style=fonts.headlineSmall,fontWeight=FontWeight.Bold)
+                if(settings) IconButton({settings=false}) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,ui("Volver","Back")) }
+                Text(if(settings) ui("Ajustes","Settings") else pages[page],Modifier.weight(1f),style=fonts.headlineSmall,fontWeight=FontWeight.Bold)
                 if(!settings) {
-                    if(page==0 && draft!=null) IconButton({discard=true}) { Icon(Icons.Rounded.DeleteOutline,"Descartar sesión") }
+
                     TextButton({settings=true}) {
                         Icon(if(count>0) Icons.Rounded.CloudUpload else if(s.local.email.isBlank() || s.local.status.isNotEmpty())
                             Icons.Rounded.CloudOff else Icons.Rounded.CloudDone,null,Modifier.size(19.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if(count>0) "$count en cola" else if(s.local.email.isBlank()) "Local" else "Sheets")
+                        Text(if(count>0) ui("$count en cola","$count queued") else if(s.local.email.isBlank()) "Local" else "Sheets")
                     }
-                    IconButton({settings=true}) { Icon(Icons.Rounded.Settings,"Ajustes") }
+                    IconButton({settings=true}) { Icon(Icons.Rounded.Settings,ui("Ajustes","Settings")) }
                 }
             }
         },bottomBar={
             if(!settings) Column {
-                if(page==0 && draft!=null) SessionBar(draft,s) { finish=true }
+                if(page==0 && draft!=null) SessionBar(draft,s,{discard=true}) { finish=true }
                 NavigationBar {
                     pages.forEachIndexed { i,t ->
                         NavigationBarItem(page==i,{page=i},{Icon(icons[i],null)},label={Text(t)})
@@ -178,14 +188,14 @@ val edge=Modifier.padding(horizontal=20.dp)
             }
         }
     }
-    if(finish && draft!=null) Confirm("¿Guardar entrenamiento?",
-        seriesLabel(draft.count)+". Solo se guardarán los ejercicios con series registradas.",
-        "Guardar",{finish=false}) {
-        db.save { it.copy(draft=null,pending=it.pending+Change(session=draft.complete())) }
+    if(finish && draft!=null) Confirm(ui("¿Guardar entrenamiento?","Save workout?"),
+        ui.sets(draft.count)+", "+elapsed((draft.last-(draft.first ?: draft.last))/1000)+ui(". Solo se guardarán los ejercicios con series.",". Only exercises with logged sets will be saved."),
+        ui("Guardar","Save"),{finish=false}) {
+        db.finish()
         page=1
-        scope.launch { bars.showSnackbar("Sesión guardada en este teléfono") }
+        scope.launch { bars.showSnackbar(ui("Sesión guardada en este teléfono","Workout saved on this phone")) }
     }
-    if(discard) Confirm("¿Descartar esta sesión?","Se borrarán las series de la sesión en curso.","Descartar",{discard=false}) {
+    if(discard) Confirm(ui("¿Descartar esta sesión?","Discard workout?"),ui("Se quitarán los ejercicios añadidos y todas las series de esta sesión. Tu historial se conservará.","Added exercises and all sets in this workout will be removed. Your history will be kept."),ui("Descartar","Discard"),{discard=false}) {
         db.edit { it.copy(draft=null) }
     }
 }

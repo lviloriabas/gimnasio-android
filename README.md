@@ -1,17 +1,19 @@
-# Gimnasio para Android
+# Gym Tracker para Android
 
 Aplicación nativa en Kotlin, Jetpack Compose y Material 3. Compatible desde Android 9. Funciona sin cuenta. Incluye almacenamiento privado SQLite, sincronización mediante WorkManager, copias opcionales en Drive y escritura opcional de peso en Health Connect.
 
 ## Uso
 
-- En **Entrenar**, elige una rutina y un día. Puedes abrir directamente cualquier ejercicio. **Añadir** busca por nombre o grupo muscular, también durante la sesión. Solo se añaden a la sesión actual. Los cambios permanentes del catálogo o del plan se hacen en Sheets.
+- En **Entrenar**, toca el título para elegir el entrenamiento por su nombre. Puedes abrir directamente cualquier ejercicio. **Añadir** busca por nombre o grupo muscular, también durante la sesión. Solo se añaden a la sesión actual. Los cambios permanentes del catálogo o del plan se hacen en Sheets.
 - El panel inferior separa kilogramos y repeticiones. Toca el dato para editarlo. El primer número reemplaza la sugerencia. Los controles de ajuste usan el salto del ejercicio. **Guardar serie** registra la hora. Toca una serie guardada para corregirla antes de finalizar.
 - **Mostrar descanso** está desactivado inicialmente. Al activarlo aparecen los minutos propuestos y la cuenta atrás. Los tiempos de sesión y las marcas por serie funcionan independientemente.
 - **Finalizar** conserva únicamente los ejercicios realizados, en orden de primera serie. El historial se puede consultar sin conexión. Al sincronizar, Sheets aporta el catálogo, los planes, los pesajes, los registros y las recomendaciones. Los cálculos locales de progresión sin conexión son aproximados.
 - En **Peso** puedes registrar una medición por día. **Health Connect** es opcional y solo escribe mediciones nuevas tras conceder permiso. Sus fallos no bloquean el guardado local.
-- **Ajustes** permite seleccionar la apariencia y conectar Google. La edición personal incluye **Guardar copia de Excel**. El selector de Android ofrece memoria local y los proveedores instalados, incluido Drive si está disponible. La copia usa el formato del Excel original y rellena Historial y Peso con datos confirmados y pendientes. No incluye una sesión aún abierta ni las automatizaciones exclusivas de Sheets.
+- **Ajustes** permite seleccionar la apariencia y conectar Google. La edición personal incluye **Guardar hoja de cálculo**. El catálogo de la copia se ordena por nombre y usa los ocho grupos que reconoce el resumen semanal. El selector de Android ofrece memoria local y los proveedores instalados, incluido Drive si está disponible. La copia usa el formato de la hoja original y rellena Historial y Peso con datos confirmados y pendientes. No incluye una sesión aún abierta ni las automatizaciones exclusivas de Sheets.
 
 [Decisiones de diseño, investigación y privacidad de peso](docs/diseno.md)
+
+En **Ajustes** puedes elegir español o inglés, seleccionar día o mes primero y desactivar el orden alfabético. La pantalla de cada ejercicio permite quitarlo de la sesión sin cambiar la rutina. **Borrar todas las series** mantiene la lista y reinicia el tiempo. La papelera junto al cronómetro descarta la sesión completa tras confirmar.
 
 ## Compilación
 
@@ -37,7 +39,7 @@ La compilación normal lleva las dos rutinas y el catálogo sin historial. La va
 
 ## Integridad y límites
 
-Los cambios se confirman localmente antes del envío. WorkManager requiere conectividad para publicar. Se vuelve a intentar tras errores transitorios con demora creciente. Una vez agotados los reintentos, abre la aplicación o pulsa **Sincronizar ahora**. Las faltas de permiso, conflictos, hojas llenas o plantillas alteradas mantienen la cola para revisión. No borres los datos de la app si hay pendientes.
+Los cambios se confirman localmente antes del envío. WorkManager requiere conectividad para publicar. Se vuelve a intentar tras errores transitorios con demora creciente. Si quieres solicitar otra sincronización, abre la aplicación o pulsa **Sincronizar ahora**. Las faltas de permiso, conflictos, hojas llenas o plantillas alteradas mantienen la cola para revisión. No borres los datos de la app si hay pendientes.
 
 Sheets no ejecuta [onEdit para escrituras de API](https://developers.google.com/apps-script/guides/triggers). Para cada bloque de hasta nueve ejercicios, el cliente comprueba el hueco y sus fórmulas, registra cargas, repeticiones, horas, tipo, plan y auditoría, y usa [una actualización en lote](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/batchUpdate) con identificadores de operación y de fila. En sesiones cortas se detiene la continuación en la siguiente celda de ejercicio prevista por la plantilla. Se releen los valores escritos antes de confirmar el envío. Una sesión mayor usa varios lotes independientes con recibos reutilizables. Las escrituras manuales simultáneas entre lectura y envío aún pueden causar conflictos. Evita editar ese bloque en paralelo.
 
@@ -45,4 +47,4 @@ Si activas Drive, se crea una copia tras sincronizar cambios o al pulsar **Crear
 
 El móvil no reproduce la administración de Apps Script, el editor de rutinas permanentes ni todas las gráficas del libro. Usa **Abrir Gimnasio (mejorado)** para esas operaciones. Los modelos musculares son orientativos. La licencia de los trazados está incluida en los recursos de la app.
 
-En la PC original, ejecuta ".\compilar.ps1 -Personal" para compilar, probar y actualizar Gimnasio.apk. La instalación local del SDK y JDK se encuentra junto a la carpeta de trabajo original en .android-tools. Al moverla, ajusta local.properties.
+En la PC original, ejecuta ".\compilar.ps1 -Personal" para compilar, probar y actualizar `Gym Tracker.apk`. La instalación local del SDK y JDK se encuentra junto a la carpeta de trabajo original en .android-tools. Al moverla, ajusta local.properties.

@@ -6,7 +6,7 @@ La pregunta que resuelve la pantalla es «¿Con qué carga y cuántas repeticion
 
 Esta comparación cualitativa de aplicaciones populares usa documentación y capturas de sus autores. No establece un orden de ventas, una clasificación por descargas ni una ventaja medida con usuarios.
 
-| Referencia | Observación | Decisión para Gimnasio |
+| Referencia | Observación | Decisión para Gym Tracker |
 | --- | --- | --- |
 | [Hevy](https://www.hevyapp.com/features/track-exercises/) | Permite ver lo realizado en la sesión anterior por serie. | Comparar la serie actual con la del mismo índice. |
 | [FitNotes](https://www.fitnotesapp.com/workout_tracking/) | Precarga valores y ofrece teclado y ajustes por pasos. | Reutilizar la carga, reemplazar al teclear y ajustar por el salto del equipo. |
@@ -38,4 +38,28 @@ La cola sanitaria se gestiona aparte. Una denegación, una revocación o un prov
 - Elegir un ejercicio o una rutina abre un panel desde abajo. El catálogo comparte búsqueda y altura entre Entrenar y Progreso. Los detalles se pliegan para dejar visible el teclado. La acción de guardar permanece junto al pulgar.
 - El peso reserva una posición decimal incluso para enteros. La edición acepta una cifra decimal y usa coma en pantalla. Los campos se mantienen alineados. Los cálculos y el Excel conservan los valores históricos sin redondearlos.
 - El interruptor Mostrar descanso inicia apagado. Oculta la duración sugerida y el contador durante el registro. No afecta al tiempo total ni a las horas de las series.
-- El icono combina una pesa rusa con una marca de verificación en negativo. La misma silueta funciona en el [icono adaptativo y en el modo temático de Android](https://developer.android.com/develop/ui/views/launch/icon_design_adaptive).
+- El icono muestra una barra diagonal blanca con discos exteriores en gris claro sobre fondo negro. El espacio entre discos conserva la silueta al reducir el tamaño. La misma silueta funciona en el [icono adaptativo y en el modo temático de Android](https://developer.android.com/develop/ui/views/launch/icon_design_adaptive).
+
+## Registro, revisión y navegación
+
+El objetivo durante la sesión es registrar una serie con una mano. Al volver a la app se puede continuar donde se dejó. Las consultas posteriores se distribuyen por pregunta.
+
+| Página | Pregunta | Acción principal |
+| --- | --- | --- |
+| Entrenar | ¿Qué entreno ahora? | Tocar el título para elegir por nombre, abrir cualquier ejercicio y guardar una serie. |
+| Historial | ¿Qué hice en esa sesión? | Buscar por ejercicio o abrir la sesión bajo su fecha. Tocar un ejercicio para ver las cargas, las horas y los intervalos. |
+| Progreso | ¿Cómo cambia mi rendimiento? | Consultar la tendencia de un ejercicio, el volumen semanal o la participación muscular. |
+| Peso | ¿Cómo cambia mi peso corporal? | Registrar el pesaje y comparar medias de siete días. |
+| Ajustes | ¿Dónde están mis datos? | Revisar pendientes, sincronizar, exportar o recuperar. También reúne idioma, fechas, orden y preferencias. |
+
+[FitNotes](https://www.fitnotesapp.com/calendar/) ofrece resúmenes recientes, filtros y detalle por sesión. [Hevy](https://help.hevyapp.com/hc/en-us/articles/45794539069591-How-to-Use-the-Workout-Calendar-in-Hevy) permite entrar desde la fecha al entrenamiento. Aquí la lista abre la sesión más reciente, conserva las demás compactas y comparte un solo encabezado numérico cuando hay dos sesiones en una fecha. El resumen de cada ejercicio se sustituye por el detalle al abrirlo. La búsqueda filtra ejercicios sin recalcular los totales de la sesión.
+
+Los nombres localizados son etiquetas. Se ordenan según el idioma visible. La clave original sigue identificando cada movimiento, incluso en búsquedas, recomendaciones, copias y envíos. Al desactivar el orden alfabético se conserva el orden de origen. Las fechas y series siempre conservan su secuencia temporal. Cambiar el formato numérico de fecha no cambia la zona horaria de la hoja.
+
+## Qué se mide
+
+- El avance suma las series hechas hasta el objetivo de cada ejercicio, dividido por la suma de objetivos actuales. Añadir o quitar un ejercicio cambia el denominador. Las series extra cuentan para el volumen.
+- El tiempo final va desde la apertura del primer registro conservado hasta la confirmación de la última serie. Abrir el entrenamiento sin levantar peso no añade tiempo. La corrección de carga o repeticiones mantiene las marcas originales.
+- El cambio de ejercicio se estima desde la confirmación anterior hasta que se abre el registro siguiente. Si solo hay horas de guardado, se indica el intervalo entre registros. Un intervalo incluye cualquier pausa o actividad en ese lapso. No identifica descanso fisiológico ni duración exacta de la repetición.
+- Los eventos se ordenan por hora, incluso si dos ejercicios se alternan. Se guardan con la cola en una sola transacción SQLite y se incluyen en la copia de Drive. La hoja conserva sus columnas actuales. Las marcas locales se recuperan por inicio de sesión, ejercicio, posición de serie y hora de confirmación.
+- Para crear ejercicios en una versión futura, el catálogo podrá abrir una ficha inferior con nombre en ambos idiomas, grupo principal obligatorio, grupos secundarios y contribuciones, equipo, rango de repeticiones, incremento, límite de carga, máximo de series y descanso opcional. El alta deberá detectar alias duplicados, asignar un identificador local estable y confirmar la fila de catálogo antes de enviar entrenamientos que la usen. Así se evita que una fórmula de la hoja reciba un nombre desconocido.

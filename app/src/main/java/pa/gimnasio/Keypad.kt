@@ -47,6 +47,7 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
 }
 
 @Composable private fun Key(label:String,modifier:Modifier=Modifier,special:Boolean=false,action:()->Unit) {
+    val ui=LocalUi.current
     val source=remember { MutableInteractionSource() }
     val down by source.collectIsPressedAsState()
     val radius by animateDpAsState(if(down) 18.dp else 46.dp,spring(stiffness=620f),label="Pulsación")
@@ -56,9 +57,9 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
         color=when { down->colors.primary;special->colors.tertiaryContainer;else->colors.surfaceContainer }) {
         Box(contentAlignment=Alignment.Center) {
             when(label) {
-                "erase" -> Icon(Icons.AutoMirrored.Rounded.Backspace,"Borrar cifra")
-                "+" -> Icon(Icons.Rounded.Add,"Aumentar")
-                "-" -> Icon(Icons.Rounded.Remove,"Disminuir")
+                "erase" -> Icon(Icons.AutoMirrored.Rounded.Backspace,ui("Borrar cifra","Backspace"))
+                "+" -> Icon(Icons.Rounded.Add,ui("Aumentar","Increase"))
+                "-" -> Icon(Icons.Rounded.Remove,ui("Disminuir","Decrease"))
                 else -> Text(label,fontSize=27.sp,fontWeight=FontWeight.Medium)
             }
         }
@@ -69,6 +70,7 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
     initialKg:String,initialReps:String?=null,step:Double=0.1,limit:Double?=null,assisted:Boolean=false,
     submit:String,save:(Double,Int?)->Unit
 ) {
+    val ui=LocalUi.current
     val body=initialReps==null
     var kg by rememberSaveable { mutableStateOf(initialKg) }
     var reps by rememberSaveable { mutableStateOf(initialReps.orEmpty()) }
@@ -80,9 +82,9 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
     val short=LocalWindowInfo.current.containerSize.height < with(LocalDensity.current) { 730.dp.toPx() }
     val height=if(short) 51.dp else 62.dp
     val message=when {
-        kg.isNotBlank() && !kg.endsWith(".") && weight==null -> if(body) "Usa entre 1 y 600 kg" else "Usa entre 0 y 2000 kg"
-        weight!=null && limit!=null && weight>limit -> "Máximo del equipo, "+limit.kgText()+" kg"
-        !body && reps.isNotEmpty() && count==null -> "Mínimo una repetición"
+        kg.isNotBlank() && !kg.endsWith(".") && weight==null -> if(body) ui("Usa entre 1 y 600 kg","Enter 1 to 600 kg") else ui("Usa entre 0 y 2000 kg","Enter 0 to 2000 kg")
+        weight!=null && limit!=null && weight>limit -> ui("Máximo del equipo, ","Equipment limit, ")+ui.kg(limit)+" kg"
+        !body && reps.isNotEmpty() && count==null -> ui("Mínimo una repetición","Enter at least one rep")
         else -> null
     }
     fun press(key:String) {
@@ -102,8 +104,8 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
         val tint by animateColorAsState(if(active) colors.primary else colors.onSurface,label="Dato activo")
         Column(modifier.clickable { editingKg=isKg;replace=true }.padding(horizontal=6.dp,vertical=8.dp),
             horizontalAlignment=Alignment.CenterHorizontally) {
-            val typed=value.replace('.',',')
-            val padded=if(isKg && value.isNotEmpty()) decimal(value)?.kgText() ?: typed else typed.ifEmpty { "—" }
+            val typed=if(ui.english) value else value.replace('.',',')
+            val padded=if(isKg && value.isNotEmpty()) decimal(value)?.let(ui::kg) ?: typed else typed.ifEmpty { "—" }
             val displayed=androidx.compose.ui.text.buildAnnotatedString {
                 append(padded)
                 if(isKg && active && !replace && typed.length<padded.length) {
@@ -121,10 +123,10 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
         }
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Readout(kg,if(assisted) "Asistencia (kg)" else "Kilogramos",true,Modifier.weight(1f))
+        Readout(kg,if(assisted) ui("Asistencia (kg)","Assistance (kg)") else ui("Kilogramos","Kilograms"),true,Modifier.weight(1f))
         if(!body) {
             Spacer(Modifier.width(12.dp))
-            Readout(reps,"Repeticiones",false,Modifier.weight(1f))
+            Readout(reps,ui("Repeticiones","Reps"),false,Modifier.weight(1f))
         }
     }
     if(message!=null) Text(message,color=colors.error,modifier=Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
@@ -135,14 +137,14 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
             }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-            if(editingKg) Key(",",Modifier.weight(1f).height(height)) { press(",") }
+            if(editingKg) Key(ui(",","."),Modifier.weight(1f).height(height)) { press(",") }
             Key("0",Modifier.weight(if(editingKg) 1f else 2f).height(height)) { press("0") }
             val next=!body && editingKg && count==null
             Button({
                 if(next) { editingKg=false;replace=true } else save(weight!!,count)
             },Modifier.weight(2f).height(height),contentPadding=PaddingValues(4.dp),
                 enabled=message==null && weight!=null && (body || count!=null || next)) {
-                Text(if(next) "Repeticiones" else submit,style=fonts.titleMedium)
+                Text(if(next) ui("Repeticiones","Reps") else submit,style=fonts.titleMedium)
             }
         }
     }

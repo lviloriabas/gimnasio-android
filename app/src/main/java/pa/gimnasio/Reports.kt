@@ -44,8 +44,9 @@ private data class Region(val key:String,val path:Path)
     }
     val muted=colors.onSurface.copy(alpha=.24f)
     val active=colors.primary
-    val description=scores.keys.joinToString(", ")
-    Canvas(modifier.semantics { contentDescription="Músculos, $description" }) {
+    val ui=LocalUi.current
+    val description=scores.keys.joinToString(", ") { ui.name(it) }
+    Canvas(modifier.semantics { contentDescription=ui("Músculos, $description","Muscles, $description") }) {
         val scale=size.minDimension/1448
         drawContext.canvas.save()
         drawContext.canvas.translate((size.width-1448*scale)/2,(size.height-1448*scale)/2)
@@ -59,12 +60,13 @@ private data class Region(val key:String,val path:Path)
 }
 
 @Composable fun Chart(numbers:List<Double>,unit:String) {
-    if(numbers.isEmpty()) { Caption("Aún no hay datos para la gráfica.");return }
+    val ui=LocalUi.current
+    if(numbers.isEmpty()) { Caption(ui("Aún no hay datos para la gráfica.","No data for this chart yet."));return }
     val low=numbers.min()
     val top=numbers.max()
     val primary=colors.primary
     val guide=colors.outlineVariant
-    val desc="De "+numbers.first().kgText()+" a "+numbers.last().kgText()+" $unit"
+    val desc=ui("De ","From ")+ui.kg(numbers.first())+ui(" a "," to ")+ui.kg(numbers.last())+" $unit"
     Canvas(Modifier.fillMaxWidth().height(128.dp).padding(vertical=10.dp,horizontal=5.dp)
         .semantics { contentDescription=desc }) {
         for(i in 0..2) drawLine(guide,Offset(0f,size.height*i/2),Offset(size.width,size.height*i/2),1.dp.toPx())
@@ -76,52 +78,108 @@ private data class Region(val key:String,val path:Path)
         pts.forEach { drawCircle(primary,if(it==pts.last()) 4.dp.toPx() else 2.5.dp.toPx(),it) }
     }
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-        Caption("Mín. "+low.kgText()+" $unit")
-        Caption("Máx. "+top.kgText()+" $unit")
+        Caption(ui("Mín. ","Min. ")+ui.kg(low)+" $unit")
+        Caption(ui("Máx. ","Max. ")+ui.kg(top)+" $unit")
     }
 }
 
 @Composable fun History(s:State) {
+    val ui=LocalUi.current
     var query by rememberSaveable { mutableStateOf("") }
-    val days=remember(s,query) { s.history.asReversed().filter { it.name.contains(query,true) }.groupBy(Entry::day) }
+    val all=remember(s.history,s.logs) { sessions(s.history,s.logs) }
+    val days=remember(all,query,ui) {
+        all.mapValues { (_,list) -> list.filter { w->w.rows.any { ui.matches(it.name,query) } } }
+            .filterValues { it.isNotEmpty() }
+    }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp,vertical=6.dp)) {
         item {
-            SearchInput(query,"Buscar ejercicio") { query=it }
-            Gap()
-            Caption(days.size.toString()+" días con registros")
-            if(days.isEmpty()) Text("Sin registros que coincidan.")
+            SearchInput(query,ui("Buscar ejercicio","Search exercises")) { query=it }
+            Gap(6)
+            if(days.isEmpty()) Caption(ui("Sin sesiones que coincidan.","No matching workouts."))
         }
-        days.forEach { (day,entries)->
+        days.forEach { (day,list) ->
             item(key=day.toString()) {
-                Gap(20)
-                Heading(day.label())
-                val times=entries.flatMap { it.sets }.map { it.at }.filter { it>0 }
-                val duration=if(times.size<2) "" else ", "+elapsed((times.max()-times.min())/1000)
-                Caption(seriesLabel(entries.sumOf { it.sets.size })+", "+entries.sumOf { it.volume }.kgText()+" kg"+duration)
+                Gap(14)
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(ui.date(day),style=fonts.titleMedium,color=colors.primary,fontWeight=FontWeight.SemiBold)
+                    Spacer(Modifier.width(12.dp))
+                    HorizontalDivider(Modifier.weight(1f),color=colors.outlineVariant)
+                }
                 Gap(8)
             }
-            items(entries.reversed()) { row ->
-                var open by rememberSaveable(row.name,row.start) { mutableStateOf(false) }
-                Column(Modifier.fillMaxWidth().clickable { open=!open }.padding(vertical=12.dp)) {
-                    Text(row.name,style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
-                    Caption(row.summary)
-                    AnimatedVisibility(open) {
-                        Column {
-                            Gap()
-                            row.sets.forEachIndexed { i,l ->
-                                val time=if(l.at==0L) "Sin hora" else clock(l.at)
-                                Text("Serie "+(i+1)+", $time, "+l.label)
-                            }
-                            Caption("Volumen "+row.volume.kgText()+" kg, 1RM est. "+row.rm.kgText()+" kg")
-                        }
-                    }
-                }
-                HorizontalDivider(color=colors.outlineVariant)
+            items(list,key={it.start}) { session ->
+                HistoryCard(session,s.book.catalog,query,session.start==all.values.first().first().start)
+                Gap(8)
             }
         }
     }
 }
+
+@Composable private fun HistoryCard(session:HistorySession,catalog:Map<String,Exercise>,query:String,latest:Boolean) {
+    val ui=LocalUi.current
+    val alpha=LocalAlpha.current
+    var expanded by rememberSaveable(query) { mutableStateOf(latest || query.isNotBlank()) }
+    val rows=session.rows
+    val shown=remember(session,query,alpha,ui) { ui.ordered(rows.filter { ui.matches(it.name,query) },alpha) { it.name } }
+    val title=session.title?.let(ui::name) ?: rows.mapNotNull { row ->
+        // Imported dates can have no time or recorded plan.
+        catalog[row.name]?.group?.let(ui::name)
+    }.distinct().take(3).joinToString(", ").ifEmpty { ui("Entrenamiento","Workout") }
+    Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainer) {
+        Column {
+            Row(Modifier.fillMaxWidth().clickable { expanded=!expanded }.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Heading(title)
+                    Gap(4)
+                    Caption(listOfNotNull(ui.exercises(rows.size),ui.sets(rows.sumOf { it.sets.size }),
+                        session.duration?.let { elapsed(it) }).joinToString(", "))
+                    if(!expanded && query.isNotBlank()) Caption(shown.joinToString { ui.name(it.name) })
+                }
+                Icon(if(expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    ui("Detalles de sesión","Workout details"))
+            }
+            AnimatedVisibility(expanded) {
+                Column(Modifier.padding(horizontal=16.dp)) {
+                    shown.forEach { row ->
+                        HorizontalDivider(color=colors.outlineVariant)
+                        var detail by rememberSaveable(session.start,row.name) { mutableStateOf(false) }
+                        Row(Modifier.fillMaxWidth().clickable { detail=!detail }.padding(vertical=12.dp),
+                            verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(ui.name(row.name),fontWeight=FontWeight.Medium)
+                                if(!detail) Caption(ui.sets(row.sets.size)+if(row.sets.all { it.missingKg }) ""
+                                    else ui(", máx. ",", max ")+ui.kg(row.max)+" kg")
+                            }
+                            Icon(if(detail) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,ui("Series","Sets"))
+                        }
+                        if(detail) {
+                            row.sets.forEachIndexed { i,lift ->
+                                val gap=session.interval(row.name,i)
+                                if(gap!=null && gap.previous!=row.name) {
+                                    Caption((if(gap.untilOpen) ui("Cambio desde ","Switch from ") else ui("Desde la serie de ","Since set of "))+
+                                        ui.name(gap.previous)+", "+elapsed(gap.seconds))
+                                }
+                                Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
+                                    Text((i+1).toString(),Modifier.width(26.dp),color=colors.primary)
+                                    Text(ui.lift(lift),Modifier.weight(1f),style=fonts.bodyMedium)
+                                    if(lift.at>0) Caption(clock(lift.at))
+                                }
+                                if(gap!=null && gap.previous==row.name)
+                                    Caption(ui("Entre registros, ","Between entries, ")+elapsed(gap.seconds))
+                            }
+                            Gap(6)
+                            Caption(ui("Volumen ","Volume ")+ui.kg(row.volume)+" kg, "+ui("1RM est. ","est. 1RM ")+ui.kg(row.rm)+" kg")
+                            Gap()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable fun Progress(s:State) {
+    val ui=LocalUi.current
     val b=s.visible
     var selected by rememberSaveable { mutableStateOf(b.history.lastOrNull()?.name ?: b.catalog.keys.first()) }
     var picker by rememberSaveable { mutableStateOf(false) }
@@ -136,66 +194,67 @@ private data class Region(val key:String,val path:Path)
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp,vertical=6.dp)) {
         item {
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                listOf("Ejercicio","Semana","Músculos").forEachIndexed { i,t->FilterChip(page==i,{page=i},{Text(t)}) }
+                listOf(ui("Ejercicio","Exercise"),ui("Semana","Week"),ui("Músculos","Muscles")).forEachIndexed { i,t->FilterChip(page==i,{page=i},{Text(t)}) }
             }
             Gap()
         }
         if(page==0) {
             item {
                 Row(Modifier.fillMaxWidth().clickable { picker=true }.heightIn(min=52.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Heading(selected,Modifier.weight(1f))
-                    Icon(Icons.Rounded.ExpandMore,"Elegir ejercicio")
+                    Heading(ui.name(selected),Modifier.weight(1f))
+                    Icon(Icons.Rounded.ExpandMore,ui("Elegir ejercicio","Choose exercise"))
                 }
-                if(rows.isEmpty()) Caption("Este ejercicio aún no tiene registros.")
+                if(rows.isEmpty()) Caption(ui("Este ejercicio aún no tiene registros.","No entries for this exercise yet."))
                 else {
-                    Text(rows.maxOf { it.max }.kgText()+" kg",style=fonts.displaySmall,fontWeight=FontWeight.Bold)
-                    Caption("Récord de carga en "+rows.size+" registros")
+                    Text(ui.kg(rows.maxOf { it.max })+" kg",style=fonts.displaySmall,fontWeight=FontWeight.Bold)
+                    Caption(ui("Récord de carga en ","Max weight across ")+rows.size+ui(" registros"," entries"))
                     Gap(20)
-                    Heading("1RM estimado, últimas "+rows.size.coerceAtMost(20)+" sesiones")
+                    Heading(ui("1RM estimado, últimas ","Estimated 1RM, last ")+rows.size.coerceAtMost(20)+ui(" sesiones"," workouts"))
                     Chart(rows.takeLast(20).map { it.rm },"kg")
                     Gap(18)
                 }
             }
             items(rows.asReversed().take(20)) { row ->
-                Gap();Heading(row.day.label());Caption(row.summary);Gap();HorizontalDivider()
+                Gap();Heading(ui.date(row.day));Caption(ui.summary(row));Gap();HorizontalDivider()
             }
         } else {
             item {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-                    IconButton({weeks++}) { Icon(Icons.Rounded.ChevronLeft,"Semana anterior") }
-                    Heading("Desde el "+monday.label())
-                    IconButton({weeks--},enabled=weeks>0) { Icon(Icons.Rounded.ChevronRight,"Semana siguiente") }
+                    IconButton({weeks++}) { Icon(Icons.Rounded.ChevronLeft,ui("Semana anterior","Previous week")) }
+                    Heading(ui("Desde el ","From ")+ui.date(monday))
+                    IconButton({weeks--},enabled=weeks>0) { Icon(Icons.Rounded.ChevronRight,ui("Semana siguiente","Next week")) }
                 }
-                Text(week.map { it.day }.distinct().size.toString()+" días, "+week.sumOf { it.work.size }+" series de trabajo")
+                Text(week.map { it.day }.distinct().size.toString()+ui(" días, "," days, ")+week.sumOf { it.work.size }+ui(" series de trabajo"," working sets"))
                 Gap()
-                if(week.isEmpty()) Caption("Sin registros esta semana.")
+                if(week.isEmpty()) Caption(ui("Sin registros esta semana.","No entries this week."))
                 else if(page==1) {
-                    Heading("Volumen total, "+week.sumOf { it.volume }.kgText()+" kg")
+                    Heading(ui("Volumen total, ","Total volume, ")+ui.kg(week.sumOf { it.volume })+" kg")
                     Gap()
-                    week.groupBy { it.day }.forEach { (day,list)->
-                        Heading(day.label());Caption(list.size.toString()+" ejercicios, "+list.sumOf { it.volume }.kgText()+" kg");Gap()
+                    week.groupBy { it.day }.toSortedMap(reverseOrder()).forEach { (day,list)->
+                        Heading(ui.date(day));Caption(list.size.toString()+ui(" ejercicios, "," exercises, ")+ui.kg(list.sumOf { it.volume })+" kg");Gap()
                     }
                 } else {
                     Anatomy(muscles.associate { it.key to it.value/muscles.first().value },Modifier.fillMaxWidth().height(206.dp))
-                    Heading("Series equivalentes")
-                    Caption("Incluyen el aporte parcial de cada músculo según Ejercicios.")
+                    Heading(ui("Series equivalentes","Equivalent sets"))
+                    Caption(ui("Incluyen el aporte parcial de cada músculo según Ejercicios.","Includes partial contributions from each muscle."))
                     Gap()
                 }
             }
             if(page==2) items(muscles) { group->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                    Text(group.key);Text(group.value.fmt())
+                    Text(ui.name(group.key));Text(group.value.fmt())
                 }
                 LinearProgressIndicator({(group.value/muscles.first().value).toFloat()},Modifier.fillMaxWidth().padding(vertical=9.dp))
             }
         }
     }
-    if(picker) Catalog("Ver progreso",b.catalog.values.toList(),{picker=false}) {
+    if(picker) Catalog(ui("Ver progreso","View progress"),b.catalog.values.toList(),{picker=false}) {
         selected=it.name
         picker=false
     }
 }
 @Composable fun BodyWeight(s:State,db:Store) {
+    val ui=LocalUi.current
     var weighing by rememberSaveable { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
     val weights=s.weights
@@ -203,8 +262,8 @@ private data class Region(val key:String,val path:Path)
     val today=date()
     val done=weights.any { date(it.at)==today }
     if(weighing) Sheet({weighing=false}) {
-        Heading("Peso de hoy")
-        NumberPad(recent?.kg?.fmt().orEmpty(),submit="Guardar") { value,_ ->
+        Heading(ui("Peso de hoy","Today’s weight"))
+        NumberPad(recent?.kg?.fmt().orEmpty(),submit=ui("Guardar","Save")) { value,_ ->
             db.logWeight(value)
             weighing=false
             scope.launch { syncWeights(db) }
@@ -214,28 +273,28 @@ private data class Region(val key:String,val path:Path)
         item {
             if(recent!=null) {
                 val d=date(recent.at)
-                Text(recent.kg.kgText()+" kg",style=fonts.displaySmall,fontWeight=FontWeight.Bold)
-                Caption("Último pesaje, "+d.label())
+                Text(ui.kg(recent.kg)+" kg",style=fonts.displaySmall,fontWeight=FontWeight.Bold)
+                Caption(ui("Último pesaje, ","Last weigh-in, ")+ui.date(d))
                 Gap()
                 val avg=weights.averageWeek(d)!!
                 val prev=weights.averageWeek(d.minusDays(7))
-                Heading("Media de 7 días, "+avg.kgText()+" kg")
-                if(prev!=null) Caption("Cambio semanal, "+(avg-prev).kgText()+" kg")
+                Heading(ui("Media de 7 días, ","7-day average, ")+ui.kg(avg)+" kg")
+                if(prev!=null) Caption(ui("Cambio semanal, ","Weekly change, ")+ui.kg((avg-prev))+" kg")
                 Chart(weights.takeLast(30).map { it.kg },"kg")
-                Caption("Últimos "+weights.size.coerceAtMost(30)+" pesajes")
+                Caption(ui("Últimos ","Last ")+weights.size.coerceAtMost(30)+ui(" pesajes"," weigh-ins"))
                 Gap(18)
             }
-            if(!done) Action("Registrar peso") { weighing=true }
-            else Text("Pesaje de hoy guardado",color=colors.primary)
+            if(!done) Action(ui("Registrar peso","Log weight")) { weighing=true }
+            else Text(ui("Pesaje de hoy guardado","Today’s weight saved"),color=colors.primary)
             if(s.local.healthQueue.isNotEmpty()) TextButton({scope.launch { syncWeights(db) }}) {
-                Text("Reintentar envío a Health Connect")
+                Text(ui("Reintentar envío a Health Connect","Retry Health Connect"))
             }
             Gap(20)
-            Heading("Registro de peso")
+            Heading(ui("Registro de peso","Weight history"))
         }
         items(weights.asReversed()) { weight->
             Row(Modifier.fillMaxWidth().padding(vertical=13.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-                Caption(date(weight.at).label());Text(weight.kg.kgText()+" kg")
+                Caption(ui.date(date(weight.at)));Text(ui.kg(weight.kg)+" kg")
             }
             HorizontalDivider(color=colors.outlineVariant)
         }

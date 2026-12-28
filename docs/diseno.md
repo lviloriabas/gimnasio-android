@@ -63,3 +63,14 @@ Los nombres localizados son etiquetas. Se ordenan según el idioma visible. La c
 - El cambio de ejercicio se estima desde la confirmación anterior hasta que se abre el registro siguiente. Si solo hay horas de guardado, se indica el intervalo entre registros. Un intervalo incluye cualquier pausa o actividad en ese lapso. No identifica descanso fisiológico ni duración exacta de la repetición.
 - Los eventos se ordenan por hora, incluso si dos ejercicios se alternan. Se guardan con la cola en una sola transacción SQLite y se incluyen en la copia de Drive. La hoja conserva sus columnas actuales. Las marcas locales se recuperan por inicio de sesión, ejercicio, posición de serie y hora de confirmación.
 - Para crear ejercicios en una versión futura, el catálogo podrá abrir una ficha inferior con nombre en ambos idiomas, grupo principal obligatorio, grupos secundarios y contribuciones, equipo, rango de repeticiones, incremento, límite de carga, máximo de series y descanso opcional. El alta deberá detectar alias duplicados, asignar un identificador local estable y confirmar la fila de catálogo antes de enviar entrenamientos que la usen. Así se evita que una fórmula de la hoja reciba un nombre desconocido.
+
+## Rachas de asistencia
+
+La [frecuencia flexible de Loop](https://github.com/iSoron/uhabits/discussions/689) permite elegir cuántas veces se repite un hábito en un intervalo sin obligar a fijar los días. En Gym Tracker la única preferencia es la frecuencia. La asistencia se deduce de las sesiones y no requiere marcar casillas.
+
+- Las frecuencias de uno a seis días cuentan semanas consecutivas de lunes a domingo. El objetivo inicial es cuatro. Al alcanzarlo se suma la semana de inmediato. Una semana abierta conserva la racha anterior hasta el lunes siguiente.
+- **Todos los días** mide días consecutivos. La racha de ayer sigue vigente mientras quede tiempo para entrenar hoy.
+- La fecha de inicio de la sesión se calcula en la misma zona que la hoja. Varias sesiones en esa fecha suman una visita. Los pesajes, los borradores y las fechas futuras quedan fuera.
+- El cálculo usa el historial completo, incluidos entrenamientos finalizados sin conexión. Buscar o filtrar no cambia las cifras. Al cambiar la frecuencia se vuelve a evaluar el historial con la nueva meta.
+- La semana visible abre fechas con actividad. El calendario mensual permite cambiar de mes con gestos o botones y muestra las tres mejores rachas. Cada rango empieza y termina en una visita registrada. En empates se muestra primero la racha más reciente.
+- La meta se guarda en SQLite y viaja en la siguiente copia privada de Drive. Al recuperar una copia anterior sin ese dato se mantiene la preferencia del dispositivo. La hoja conserva su estructura.

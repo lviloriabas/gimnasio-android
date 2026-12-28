@@ -83,22 +83,41 @@ private data class Region(val key:String,val path:Path)
     }
 }
 
-@Composable fun History(s:State) {
+@Composable fun History(s:State,db:Store) {
     val ui=LocalUi.current
     var query by rememberSaveable { mutableStateOf("") }
     val all=remember(s.history,s.logs) { sessions(s.history,s.logs) }
-    val days=remember(all,query,ui) {
-        all.mapValues { (_,list) -> list.filter { w->w.rows.any { ui.matches(it.name,query) } } }
+    val today=historyToday()
+    val visits=remember(all,today,s.local.frequency) {
+        attendance(all.keys,today,s.local.frequency)
+    }
+    var dateFilter by rememberSaveable { mutableStateOf<Long?>(null) }
+    val selected=dateFilter?.let(LocalDate::ofEpochDay)?.takeIf { it in visits.visits }
+    androidx.activity.compose.BackHandler(enabled=selected!=null) { dateFilter=null }
+    val days=remember(all,query,ui,selected) {
+        all.filterKeys { selected==null || it==selected }.mapValues { (_,list) -> list.filter { w->w.rows.any { ui.matches(it.name,query) } } }
             .filterValues { it.isNotEmpty() }
     }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp,vertical=6.dp)) {
-        item {
-            SearchInput(query,ui("Buscar ejercicio","Search exercises")) { query=it }
+        item(key="attendance") {
+            AttendanceCard(visits,selected,change={ n -> db.edit { it.copy(frequency=n) } }) { day ->
+                dateFilter=if(day==selected) null else day.toEpochDay()
+                query=""
+            }
+            Gap()
+        }
+        item(key="search") {
+            if(selected!=null) {
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Heading(ui.date(selected),Modifier.weight(1f))
+                    TextButton({dateFilter=null}) { Text(ui("Ver todo","Show all")) }
+                }
+            } else SearchInput(query,ui("Buscar ejercicio","Search exercises")) { query=it }
             Gap(6)
             if(days.isEmpty()) Caption(ui("Sin sesiones que coincidan.","No matching workouts."))
         }
         days.forEach { (day,list) ->
-            item(key=day.toString()) {
+            if(selected==null) item(key=day.toString()) {
                 Gap(14)
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Text(ui.date(day),style=fonts.titleMedium,color=colors.primary,fontWeight=FontWeight.SemiBold)
@@ -107,8 +126,8 @@ private data class Region(val key:String,val path:Path)
                 }
                 Gap(8)
             }
-            items(list,key={it.start}) { session ->
-                HistoryCard(session,s.book.catalog,query,session.start==all.values.first().first().start)
+            items(list,key={if(selected==null) it.start else "date-${it.start}"}) { session ->
+                HistoryCard(session,s.book.catalog,query,selected!=null || session.start==all.values.first().first().start)
                 Gap(8)
             }
         }
@@ -118,7 +137,7 @@ private data class Region(val key:String,val path:Path)
 @Composable private fun HistoryCard(session:HistorySession,catalog:Map<String,Exercise>,query:String,latest:Boolean) {
     val ui=LocalUi.current
     val alpha=LocalAlpha.current
-    var expanded by rememberSaveable(query) { mutableStateOf(latest || query.isNotBlank()) }
+    var expanded by rememberSaveable(query,latest) { mutableStateOf(latest || query.isNotBlank()) }
     val rows=session.rows
     val shown=remember(session,query,alpha,ui) { ui.ordered(rows.filter { ui.matches(it.name,query) },alpha) { it.name } }
     val title=session.title?.let(ui::name) ?: rows.mapNotNull { row ->

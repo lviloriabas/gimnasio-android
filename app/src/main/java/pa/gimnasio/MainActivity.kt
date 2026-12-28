@@ -179,7 +179,7 @@ val edge=Modifier.padding(horizontal=20.dp)
                 Crossfade(if(settings) 4 else page,label="Sección") { target ->
                     when(target) {
                         0 -> Training(s,db)
-                        1 -> History(s)
+                        1 -> History(s,db)
                         2 -> Progress(s)
                         3 -> BodyWeight(s,db)
                         else -> Settings(s,db)

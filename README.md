@@ -1,0 +1,48 @@
+# Gimnasio para Android
+
+Aplicación nativa en Kotlin, Jetpack Compose y Material 3. Compatible desde Android 9. Funciona sin cuenta. Incluye almacenamiento privado SQLite, sincronización mediante WorkManager, copias opcionales en Drive y escritura opcional de peso en Health Connect.
+
+## Uso
+
+- En **Entrenar**, elige una rutina y un día. Puedes abrir directamente cualquier ejercicio. **Añadir** busca por nombre o grupo muscular, también durante la sesión. Solo se añaden a la sesión actual. Los cambios permanentes del catálogo o del plan se hacen en Sheets.
+- El panel inferior separa kilogramos y repeticiones. Toca el dato para editarlo. El primer número reemplaza la sugerencia. Los controles de ajuste usan el salto del ejercicio. **Guardar serie** registra la hora. Toca una serie guardada para corregirla antes de finalizar.
+- **Mostrar descanso** está desactivado inicialmente. Al activarlo aparecen los minutos propuestos y la cuenta atrás. Los tiempos de sesión y las marcas por serie funcionan independientemente.
+- **Finalizar** conserva únicamente los ejercicios realizados, en orden de primera serie. El historial se puede consultar sin conexión. Al sincronizar, Sheets aporta el catálogo, los planes, los pesajes, los registros y las recomendaciones. Los cálculos locales de progresión sin conexión son aproximados.
+- En **Peso** puedes registrar una medición por día. **Health Connect** es opcional y solo escribe mediciones nuevas tras conceder permiso. Sus fallos no bloquean el guardado local.
+- **Ajustes** permite seleccionar la apariencia y conectar Google. La edición personal incluye **Guardar copia de Excel**. El selector de Android ofrece memoria local y los proveedores instalados, incluido Drive si está disponible. La copia usa el formato del Excel original y rellena Historial y Peso con datos confirmados y pendientes. No incluye una sesión aún abierta ni las automatizaciones exclusivas de Sheets.
+
+[Decisiones de diseño, investigación y privacidad de peso](docs/diseno.md)
+
+## Compilación
+
+Se necesita JDK 21, SDK Android 36 y Build Tools 36.0.0. Define JAVA_HOME y ANDROID_HOME. El wrapper fija la distribución de Gradle y comprueba su SHA-256.
+
+```powershell
+.\gradlew.bat testDebugUnitTest lintDebug assembleDebug
+.\gradlew.bat -Ppersonal=true testDebugUnitTest lintDebug assemblePersonal
+```
+
+La compilación normal lleva las dos rutinas y el catálogo sin historial. La variante personal se optimiza con R8 y se firma para instalación local con el certificado de desarrollo de esta PC. Conserva ese certificado para instalar actualizaciones. No uses esta variante para distribuirla. Los recursos privados, las APK y las claves están excluidos de Git. La copia local usa los siguientes recursos.
+
+- `app/src/private/assets/hoja.json` contiene los rangos de origen y el identificador de la hoja. Los elementos principales son plan, ex, weight, tips, a, b e id. El lector está en Training.kt.
+- `app/src/private/assets/plantilla.xlsx` es la plantilla original de siete pestañas. Excel.kt depende de su estructura fija. No sustituir por otro libro sin adaptar y probar ese lector.
+- `app/src/private/tests` incluye la comprobación local con datos reales. Los tests del repositorio funcionan sin esos archivos.
+
+## Autorizar Google
+
+1. Crea o elige un proyecto propio en [Google Cloud](https://console.cloud.google.com/). Habilita las APIs Google Sheets y Google Drive. Configura la pantalla de consentimiento y añade la cuenta propietaria entre los usuarios de prueba si corresponde.
+2. Registra un [cliente OAuth Android](https://console.cloud.google.com/auth/clients) para `pa.gimnasio` con la huella SHA-1 de la variante instalada. Consulta la huella con `.\gradlew.bat signingReport`. La app usa Google Identity Services. No guarda tokens de acceso ni requiere añadir un secreto de cliente a Git.
+3. En un dispositivo con Google Play Services, abre **Ajustes**, decide si deseas copias de Drive y pulsa **Conectar Google**. La copia personal ya apunta a la hoja. Una compilación vacía pide su enlace. Revisa los pendientes antes de conectar. La autorización de Sheets permite acceso a hojas de cálculo de la cuenta. La aplicación se dirige al libro elegido y valida su estructura. Drive usa exclusivamente el espacio privado de la aplicación.
+4. Para validar en otro libro, usa una compilación sin datos personales, una copia compatible y una cuenta de prueba. El contrato requiere las mismas pestañas e identificadores internos, zona America/Bogota, encabezados específicos y los bloques del Motor Historial. No se envían datos inventados al libro real.
+
+## Integridad y límites
+
+Los cambios se confirman localmente antes del envío. WorkManager requiere conectividad para publicar. Se vuelve a intentar tras errores transitorios con demora creciente. Una vez agotados los reintentos, abre la aplicación o pulsa **Sincronizar ahora**. Las faltas de permiso, conflictos, hojas llenas o plantillas alteradas mantienen la cola para revisión. No borres los datos de la app si hay pendientes.
+
+Sheets no ejecuta [onEdit para escrituras de API](https://developers.google.com/apps-script/guides/triggers). Para cada bloque de hasta nueve ejercicios, el cliente comprueba el hueco y sus fórmulas, registra cargas, repeticiones, horas, tipo, plan y auditoría, y usa [una actualización en lote](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/batchUpdate) con identificadores de operación y de fila. En sesiones cortas se detiene la continuación en la siguiente celda de ejercicio prevista por la plantilla. Se releen los valores escritos antes de confirmar el envío. Una sesión mayor usa varios lotes independientes con recibos reutilizables. Las escrituras manuales simultáneas entre lectura y envío aún pueden causar conflictos. Evita editar ese bloque en paralelo.
+
+Si activas Drive, se crea una copia tras sincronizar cambios o al pulsar **Crear copia en Drive**. Se conservan las dos copias más recientes de la aplicación para esa hoja. **Recuperar copia** requiere que no haya pendientes ni una sesión abierta. No modifica directamente la hoja. El original de Sheets sigue siendo la fuente al actualizar.
+
+El móvil no reproduce la administración de Apps Script, el editor de rutinas permanentes ni todas las gráficas del libro. Usa **Abrir Gimnasio (mejorado)** para esas operaciones. Los modelos musculares son orientativos. La licencia de los trazados está incluida en los recursos de la app.
+
+En la PC original, ejecuta ".\compilar.ps1 -Personal" para compilar, probar y actualizar Gimnasio.apk. La instalación local del SDK y JDK se encuentra junto a la carpeta de trabajo original en .android-tools. Al moverla, ajusta local.properties.

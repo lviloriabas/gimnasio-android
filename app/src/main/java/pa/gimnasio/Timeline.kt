@@ -58,3 +58,9 @@ internal fun Entry.historySets(ui:Ui):List<HistorySet> {
         HistorySet(label,load,reps+if(lift.reps==1.0) " rep" else " reps",lift.at.takeIf { it>0 }?.let(::clock))
     }
 }
+
+internal fun HistorySession.withinExerciseIntervals(row:Entry):List<String> {
+    val gaps=row.sets.indices.map { interval(row.name,it)?.takeIf { gap -> gap.previous==row.name } }
+    if(gaps.none { it!=null }) return emptyList()
+    return gaps.drop(1).map { gap -> gap?.let { elapsed(it.seconds) } ?: "—" }
+}

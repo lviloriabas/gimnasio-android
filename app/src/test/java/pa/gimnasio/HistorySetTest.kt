@@ -18,4 +18,14 @@ class HistorySetTest {
         assertEquals(HistorySet("Set 1 (warm-up)","Unweighted","1 rep",null),rows.first())
         assertEquals(HistorySet("Set 3","0.0 kg","12 reps",clock(777)),rows.last())
     }
+    @Test fun onlyShowRecordedIntervalsAndPreserveMissingPositions() {
+        val row=Entry("Press",1000,listOf(1000L,61000L,91000L,121000L).map { Lift(50.0,8,it) })
+        val session=HistorySession(1000,null,listOf(row),listOf(row).events())
+        assertEquals(listOf("01:00","00:30","00:30"),session.withinExerciseIntervals(row))
+        assertTrue(session.copy(events=emptyList()).withinExerciseIntervals(row).isEmpty())
+        val other=SetEvent("Curl",0,0,80000)
+        val mixed=session.copy(events=(session.events+other).sortedBy { it.saved })
+        assertEquals(listOf("01:00","—","00:30"),mixed.withinExerciseIntervals(row))
+        assertEquals("Curl",mixed.interval(row.name,2)?.previous)
+    }
 }

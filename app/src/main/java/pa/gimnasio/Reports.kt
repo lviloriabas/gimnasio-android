@@ -161,18 +161,13 @@ private data class Region(val key:String,val path:Path)
                 Column(Modifier.padding(horizontal=16.dp)) {
                     shown.forEach { row ->
                         HorizontalDivider(color=colors.outlineVariant)
-                        var detail by rememberSaveable(session.start,row.name) { mutableStateOf(false) }
-                        Column(Modifier.fillMaxWidth().clickable { detail=!detail }.padding(vertical=12.dp)) {
-                            Row(verticalAlignment=Alignment.CenterVertically) {
-                                Text(ui.name(row.name),Modifier.weight(1f),fontWeight=FontWeight.Medium)
-                                Icon(if(detail) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                    ui("Intervalos y volumen","Intervals and volume"),tint=colors.onSurfaceVariant)
-                            }
+                        Column(Modifier.fillMaxWidth().padding(vertical=14.dp)) {
+                            Text(ui.name(row.name),Modifier.semantics { heading() },fontWeight=FontWeight.SemiBold)
                             Gap(4)
                             val sets=row.historySets(ui)
                             val timed=sets.any { it.time!=null }
                             sets.forEachIndexed { i,set ->
-                                val gap=if(detail) session.interval(row.name,i) else null
+                                val gap=session.interval(row.name,i)
                                 if(gap!=null && gap.previous!=row.name) {
                                     Caption((if(gap.untilOpen) ui("Cambio desde ","Switch from ") else ui("Desde la serie de ","Since set of "))+
                                         ui.name(gap.previous)+", "+elapsed(gap.seconds))
@@ -182,14 +177,24 @@ private data class Region(val key:String,val path:Path)
                                     Text(set.label,Modifier.weight(1f),style=fonts.bodyMedium,color=colors.onSurfaceVariant)
                                     Text(set.load,Modifier.weight(1.2f),style=fonts.bodyMedium,fontWeight=FontWeight.Medium)
                                     Text(set.reps,Modifier.weight(1f),style=fonts.bodyMedium)
-                                    if(timed) Caption(set.time.orEmpty(),Modifier.weight(.75f))
+                                    if(timed) Text(set.time.orEmpty(),Modifier.weight(.75f),style=fonts.bodyMedium,
+                                        color=colors.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.End)
                                 }
-                                if(gap!=null && gap.previous==row.name)
-                                    Caption(ui("Entre registros, ","Between entries, ")+elapsed(gap.seconds))
                             }
-                            if(detail) {
-                                Gap(6)
-                                Caption(ui("Volumen ","Volume ")+ui.kg(row.volume)+" kg, "+ui("1RM est. ","est. 1RM ")+ui.kg(row.rm)+" kg")
+                            Gap(6)
+                            val intervals=session.withinExerciseIntervals(row)
+                            if(intervals.isNotEmpty()) {
+                                Caption(ui("Entre registros, ","Between entries, ")+intervals.joinToString(", "))
+                                Gap(4)
+                            }
+                            if(row.sets.any { !it.missingKg }) {
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                    val space="\u00a0"
+                                    Caption(ui("Volumen ","Volume ")+ui.kg(row.volume)+space+"kg",Modifier.weight(1.1f))
+                                    Text(ui("1RM est. ","Est. 1RM ")+ui.kg(row.rm)+space+"kg",Modifier.weight(1f),
+                                        color=colors.onSurfaceVariant,style=fonts.bodyMedium,
+                                        textAlign=androidx.compose.ui.text.style.TextAlign.End)
+                                }
                             }
                         }
                     }

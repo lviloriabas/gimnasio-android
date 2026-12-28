@@ -7,6 +7,8 @@ import android.database.sqlite.*
 import androidx.work.*
 import com.google.android.gms.auth.api.identity.Identity
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.Serializable
@@ -14,14 +16,15 @@ import kotlinx.serialization.json.jsonObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-@Serializable data class Archive(val book:Book,val pending:List<Change>,val draft:Workout?)
+@Serializable data class Archive(val book:Book,val pending:List<Change>,val draft:Workout?,val logs:Map<Long,SessionLog> = emptyMap())
 @Serializable data class Local(
     val pending:List<Change> = emptyList(), val draft:Workout?=null,
     val email:String="", val drive:Boolean=false, val theme:Int=0, val dynamic:Boolean=true,
     val timer:Boolean=false,val health:Boolean=false,val healthQueue:List<Weight> = emptyList(),
-    val status:String="", val synced:Long=0, val backed:Long=0
+    val english:Boolean=false, val monthFirst:Boolean=false, val alpha:Boolean=true,
+    val backupDue:Boolean=false,val status:String="", val synced:Long=0, val backed:Long=0
 )
-data class State(val book:Book,val local:Local) {
+data class State(val book:Book,val local:Local,val logs:Map<Long,SessionLog> = emptyMap()) {
     val history by lazy { book.history+local.pending.flatMap { it.session?.rows.orEmpty() } }
     val weights by lazy { book.weights+local.pending.mapNotNull { it.weight } }
     val visible by lazy { book.copy(history=history,weights=weights) }
@@ -35,8 +38,17 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
     }
     override fun onCreate(db:SQLiteDatabase) = db.execSQL("CREATE TABLE data (k TEXT PRIMARY KEY,v TEXT NOT NULL)")
     override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int)=Unit
-    private fun read(k:String)=readableDatabase.rawQuery("SELECT v FROM data WHERE k=?",arrayOf(k)).use {
-        if(it.moveToFirst()) it.getString(0) else null
+    // Keep each result below Android's cursor window as offline history grows.
+    private fun read(k:String):String? {
+        val result=StringBuilder()
+        var offset=1
+        while(true) {
+            val part=readableDatabase.rawQuery("SELECT substr(v,?,131072) FROM data WHERE k=?",
+                arrayOf(offset.toString(),k)).use { if(it.moveToFirst()) it.getString(0) else return null }
+            result.append(part)
+            if(part.codePointCount(0,part.length)<131072) return result.toString()
+            offset+=131072
+        }
     }
     private fun write(k:String,v:String)=writableDatabase.execSQL("INSERT OR REPLACE INTO data VALUES (?,?)",arrayOf(k,v))
     private fun initial():Book {
@@ -45,13 +57,15 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
         return parseBook(codec.parseToJsonElement(raw).jsonObject)
     }
     val state=MutableStateFlow(State(read("book")?.let { codec.decodeFromString<Book>(it) } ?: initial(),
-        read("local")?.let { codec.decodeFromString<Local>(it) } ?: Local()))
+        read("local")?.let { codec.decodeFromString<Local>(it) } ?: Local(),
+        read("logs")?.let { codec.decodeFromString<Map<Long,SessionLog>>(it) } ?: emptyMap()))
 
     @Synchronized fun update(f:(State)->State) {
         val old=state.value
         val next=f(old)
         val db=writableDatabase
         db.transaction {
+            if(next.logs!==old.logs) write("logs",codec.encodeToString(next.logs))
             if(next.book!==old.book) write("book",codec.encodeToString(next.book))
             write("local",codec.encodeToString(next.local))
         }
@@ -60,18 +74,25 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
     fun edit(f:(Local)->Local)=update { it.copy(local=f(it.local)) }
     fun message(s:String)=edit { it.copy(status=s) }
 
-    fun enqueue(restore:Boolean=false,backup:Boolean=false) {
+    fun finish() {
+        update { s ->
+            val w=s.local.draft?.takeIf { it.count>0 }?.complete() ?: return@update s
+            val log=SessionLog(w.start,w.plan.title,w.rows.events())
+            s.copy(logs=s.logs+(w.start to log),
+                local=s.local.copy(draft=null,pending=s.local.pending+Change(session=w)))
+        }
+        enqueue()
+    }
+    fun enqueue(restore:Boolean=false,backup:Boolean=false,manual:Boolean=false) {
         if(state.value.local.email.isEmpty()) return
         val work=OneTimeWorkRequestBuilder<Sync>()
             .setInputData(workDataOf("restore" to restore,"backup" to backup))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork("sheets",ExistingWorkPolicy.APPEND_OR_REPLACE,work)
-    }
-    fun save(f:(Local)->Local) {
-        edit(f)
-        enqueue()
+        val scheduler=WorkManager.getInstance(context)
+        if(manual) scheduler.enqueueUniqueWork("sync-now",ExistingWorkPolicy.KEEP,work)
+        else scheduler.enqueueUniqueWork("sheets",ExistingWorkPolicy.APPEND_OR_REPLACE,work)
     }
     fun logWeight(kg:Double) {
         val weight=Weight(now(),kg)
@@ -92,12 +113,16 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
     }
     fun disconnect() {
         WorkManager.getInstance(context).cancelUniqueWork("sheets")
-        edit { it.copy(email="",drive=false,status="") }
+        WorkManager.getInstance(context).cancelUniqueWork("sync-now")
+        edit { it.copy(email="",drive=false,status="",backupDue=false) }
     }
 }
 
 class Sync(context:Context,params:WorkerParameters):CoroutineWorker(context,params) {
-    override suspend fun doWork():Result=withContext(Dispatchers.IO) {
+    // A manual attempt can bypass a delayed retry, but never race an upload.
+    private companion object { val lock=Mutex() }
+    override suspend fun doWork():Result=lock.withLock { sync() }
+    private suspend fun sync():Result=withContext(Dispatchers.IO) {
         val store=Store.get(applicationContext)
         val start=store.state.value
         val account=start.local.email
@@ -105,7 +130,7 @@ class Sync(context:Context,params:WorkerParameters):CoroutineWorker(context,para
         fun active()=store.state.value.local.email==account && !isStopped
         fun issue(msg:String,retry:Boolean=false):Result {
             if(active()) store.message(msg)
-            return if(retry && runAttemptCount<6) Result.retry() else Result.success()
+            return if(retry) Result.retry() else Result.success()
         }
         var backup=false
         try {
@@ -118,7 +143,7 @@ class Sync(context:Context,params:WorkerParameters):CoroutineWorker(context,para
                 val saved=api.restore()
                 if(active()) store.update {
                     guard(it.local.pending.isEmpty() && it.local.draft==null,"Termina los registros locales antes de restaurar.")
-                    State(saved.book,it.local.copy(draft=saved.draft,pending=saved.pending,status="Copia restaurada. Revisa y sincroniza."))
+                    State(saved.book,it.local.copy(draft=saved.draft,pending=saved.pending,status="Copia restaurada. Revisa y sincroniza."),saved.logs)
                 }
                 return@withContext Result.success()
             }
@@ -132,16 +157,22 @@ class Sync(context:Context,params:WorkerParameters):CoroutineWorker(context,para
             if(sent.isNotEmpty()) remote=api.pull()
             if(active()) store.update { s ->
                 guard(s.local.email==account)
-                State(remote,s.local.copy(pending=s.local.pending.filterNot { it.id in sent },synced=now(),status=""))
+                s.copy(book=remote,local=s.local.copy(
+                    backupDue=s.local.drive && (s.local.backupDue || sent.isNotEmpty() || inputData.getBoolean("backup",false)),
+                    pending=s.local.pending.filterNot { it.id in sent },synced=now(),status=""))
             }
-            if(start.local.drive && active() && (sent.isNotEmpty() || inputData.getBoolean("backup",false))) {
+            if(start.local.drive && active() && store.state.value.local.backupDue) {
                 backup=true
                 val current=store.state.value
-                api.backup(Archive(current.book,current.local.pending,current.local.draft))
-                if(active()) store.edit { it.copy(backed=now(),status="") }
+                api.backup(Archive(current.book,current.local.pending,current.local.draft,current.logs))
+                if(active()) store.edit { it.copy(backed=now(),backupDue=false,status="") }
             }
             Result.success()
         } catch(e:CancellationException) { throw e }
+        catch(e:com.google.android.gms.common.api.ApiException) {
+            if(e.statusCode in setOf(7,8,14,15)) issue("No se pudo verificar el envío. Se reintentará.",true)
+            else issue("Vuelve a autorizar la cuenta en Ajustes.")
+        }
         catch(e:Conflict) { issue(e.message.orEmpty()) }
         catch(e:HttpIssue) {
             val prefix=if(backup) "Sheets actualizado. Drive" else "Sheets"

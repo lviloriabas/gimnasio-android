@@ -16,7 +16,7 @@ fun date(ms: Long = now()): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).to
 fun serial(ms: Long) = (ms + zone.rules.getOffset(Instant.ofEpochMilli(ms)).totalSeconds * 1000L) / 86400000.0 + 25569
 fun fromSerial(v: Double): Long = LocalDateTime.ofInstant(Instant.ofEpochMilli(((v-25569)*86400000).roundToLong()), ZoneOffset.UTC)
     .atZone(zone).toInstant().toEpochMilli()
-fun LocalDate.label() = format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("es")))
+fun LocalDate.label() = format(DateTimeFormatter.ofPattern("dd/MM/yyyy",Locale.ROOT))
 fun clock(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
 fun elapsed(seconds: Long): String {
     val n = seconds.coerceAtLeast(0)
@@ -29,7 +29,7 @@ fun validKg(v: String, body: Boolean = false) = decimal(v)?.takeIf { it in (if(b
     Regex("""\d{1,4}([.,]\d{1})?""").matches(v.trim()) }
 fun validReps(v: String) = v.toIntOrNull()?.takeIf { it in 1..999 }
 
-@Serializable data class Lift(val kg: Double, val reps: Double, val at: Long = 0, val type: String = "T", val missingKg:Boolean=false) {
+@Serializable data class Lift(val kg: Double, val reps: Double, val at: Long = 0, val type: String = "T", val missingKg:Boolean=false, val openedAt:Long=0) {
     constructor(kg:Double,reps:Int,at:Long):this(kg,reps.toDouble(),at)
     val label get()=(if(missingKg) "Sin carga" else kg.kgText()+" kg")+", "+reps.fmt().replace('.',',')+" reps"
 }
@@ -63,6 +63,16 @@ fun validReps(v: String) = v.toIntOrNull()?.takeIf { it in 1..999 }
 }
 @Serializable data class Weight(val at:Long,val kg:Double)
 @Serializable data class Workout(val plan:Plan, val start:Long, val rows:List<Entry>) {
+    val first get() = rows.flatMap { it.sets }.minOfOrNull { if(it.openedAt in 1..it.at) it.openedAt else it.at }
+    val progress:Float get() {
+        val goal=rows.sumOf { it.target }
+        return if(goal==0) 0f else rows.sumOf { minOf(it.sets.size,it.target) }.toFloat()/goal
+    }
+    fun without(name:String):Workout {
+        val keep=rows.filterNot { it.name==name }
+        return copy(start=if(keep.all { it.sets.isEmpty() }) 0 else start,plan=plan.copy(goals=plan.goals-name),rows=keep)
+    }
+    fun clear()=copy(start=0,rows=rows.map { it.copy(start=0,sets=emptyList()) })
     val count get() = rows.sumOf { it.sets.size }
     val last get() = rows.flatMap { it.sets }.maxOfOrNull { it.at } ?: start
     fun include(exercise:Exercise):Workout {
@@ -79,13 +89,13 @@ fun validReps(v: String) = v.toIntOrNull()?.takeIf { it in 1..999 }
         when {
             lift == null -> sets.removeAt(index)
             index == sets.size -> sets.add(lift)
-            else -> sets[index] = lift.copy(at = sets[index].at)
+            else -> sets[index] = sets[index].copy(kg=lift.kg,reps=lift.reps,missingKg=false)
         }
         return copy(rows = rows.map { if(it == row) row.copy(sets=sets) else it })
     }
     fun complete():Workout {
         require(count>0)
-        val first = rows.flatMap { it.sets }.minOf { it.at }
+        val first = requireNotNull(first)
         return copy(start=first,rows=rows.filter { it.sets.isNotEmpty() }.sortedBy { it.sets.first().at }.map { it.copy(start=first) })
     }
 }
@@ -122,9 +132,10 @@ fun parseBook(json:JsonObject):Book {
     val catalog=ex.drop(1).filter { it.str(0).isNotBlank() }.associate { r ->
         val hint=r.str(13)
         val cap=if(r.str(34)=="true") Regex("""Límite: ([0-9.]+) kg""").find(hint)?.groupValues?.get(1)?.toDoubleOrNull() else null
-        r.str(0) to Exercise(r.str(0),r.str(1),r.num(2)?.toInt()?:8,r.num(3)?.toInt()?:12,r.num(4)?:0.0,
-            ((r.num(5)?:2.0)*60).roundToInt(),hint,(15..30).associate { ex.first().str(it) to (r.num(it)?:0.0) }
-                .filterValues { it>0 },cap,r.num(33)?.toInt()?.coerceIn(1,8)?:8)
+        val scores=(15..30).associate { ex.first().str(it) to (r.num(it)?:0.0) }.filterValues { it>0 }
+        val group=r.str(1).trim().ifEmpty { scores.maxByOrNull { it.value }?.key.orEmpty() }
+        r.str(0) to Exercise(r.str(0),group,r.num(2)?.toInt()?:8,r.num(3)?.toInt()?:12,r.num(4)?:0.0,
+            ((r.num(5)?:2.0)*60).roundToInt(),hint,scores.ifEmpty { if(group.isBlank()) emptyMap() else mapOf(group to 1.0) },cap,r.num(33)?.toInt()?.coerceIn(1,8)?:8)
     }
     var routine=""
     val plans=mutableListOf<Plan>()

@@ -79,10 +79,13 @@ fun accentScheme(index:Int,dark:Boolean):ColorScheme {
     var undo by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { undo=withContext(Dispatchers.IO) { db.hasPrevious() } }
     fun task(block:()->String) {
+        message=""
         busy=true
         scope.launch {
             message=try { withContext(Dispatchers.IO) { block() } }
             catch(e:CancellationException) { throw e }
+            catch(e:IllegalArgumentException) { ui("Archivo incompleto, dañado o incompatible.","Incomplete, damaged or incompatible file.") }
+            catch(e:android.database.sqlite.SQLiteDatabaseCorruptException) { ui("La base de datos está dañada.","Database is corrupted.") }
             catch(e:Exception) { ui("No se pudo completar. Revisa el archivo y el espacio disponible.","Unable to complete. Check the file and available space.") }
             finally { busy=false }
         }
@@ -95,21 +98,30 @@ fun accentScheme(index:Int,dark:Boolean):ColorScheme {
             ui("Copia guardada","Backup saved")
         }
     }
+    val saveDb=rememberLauncherForActivityResult(CreateDocument("application/octet-stream")) { uri ->
+        if(uri!=null) task {
+            ctx.saveDatabase(uri,db)
+            ui("Base de datos guardada y verificada","Database saved and verified")
+        }
+    }
     val pick=rememberLauncherForActivityResult(OpenDocument()) { uri ->
         if(uri!=null) task {
-            preview=requireNotNull(ctx.contentResolver.openInputStream(uri)).use(::readBackup)
+            preview=requireNotNull(ctx.contentResolver.openInputStream(uri)).use { ctx.openBackup(it) }
             ""
         }
     }
     Heading(ui("Copia completa","Full backup"))
-    Caption(ui("Incluye rutinas, historial, peso, ajustes y sesión en curso. El archivo contiene datos personales sin cifrar.",
-        "Includes routines, history, weight, settings and your active workout. This file contains unencrypted personal data."))
+    Caption(ui("Incluye rutinas, historial, peso, ajustes y sesión en curso. Ambos formatos están sin cifrar. SQLite incluye también el correo y la copia anterior si existen.",
+        "Includes routines, history, weight, settings and your active workout. Both formats are unencrypted. SQLite also includes your email and previous backup when available."))
     OutlinedButton({save.launch("Gym Tracker-"+date()+".json")},Modifier.fillMaxWidth(),enabled=!busy) {
-        Text(ui("Exportar todos los datos","Export all data"))
+        Text(ui("Exportar datos en JSON","Export data as JSON"))
+    }
+    OutlinedButton({saveDb.launch("Gym Tracker-"+date()+".db")},Modifier.fillMaxWidth(),enabled=!busy) {
+        Text(ui("Exportar base de datos (.db)","Export database (.db)"))
     }
     val safe=s.local.email.isBlank() && s.local.pending.isEmpty() && s.local.draft==null
     OutlinedButton({pick.launch(arrayOf("*/*"))},Modifier.fillMaxWidth(),enabled=!busy) {
-        Text(ui("Importar copia","Import backup"))
+        Text(ui("Importar copia (.json o .db)","Import backup (.json or .db)"))
     }
     if(undo && !busy) SettingLink(ui("Revisar copia anterior","Review previous backup")) {
         task { preview=db.previousBackup();"" }

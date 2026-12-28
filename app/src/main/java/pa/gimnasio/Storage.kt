@@ -42,18 +42,8 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
     }
     override fun onCreate(db:SQLiteDatabase) = db.execSQL("CREATE TABLE data (k TEXT PRIMARY KEY,v TEXT NOT NULL)")
     override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int)=Unit
-    // Keep each result below Android's cursor window as offline history grows.
-    private fun read(k:String):String? {
-        val result=StringBuilder()
-        var offset=1
-        while(true) {
-            val part=readableDatabase.rawQuery("SELECT substr(v,?,131072) FROM data WHERE k=?",
-                arrayOf(offset.toString(),k)).use { if(it.moveToFirst()) it.getString(0) else return null }
-            result.append(part)
-            if(part.codePointCount(0,part.length)<131072) return result.toString()
-            offset+=131072
-        }
-    }
+    private fun read(k:String)=readableDatabase.readValue(k)
+    @Synchronized internal fun databaseCopy()=DatabaseCopy(state.value,read("before-import"),now())
     private fun write(k:String,v:String)=writableDatabase.execSQL("INSERT OR REPLACE INTO data VALUES (?,?)",arrayOf(k,v))
     private fun initial():Book {
         val path=if(context.assets.list("").orEmpty().contains("hoja.json")) "hoja.json" else "plan.json"
@@ -64,11 +54,13 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
         read("local")?.let { codec.decodeFromString<Local>(it) } ?: Local(),
         read("logs")?.let { codec.decodeFromString<Map<Long,SessionLog>>(it) } ?: emptyMap()))
 
-    @Synchronized fun update(f:(State)->State) {
+    fun update(f:(State)->State)=persist(false,f)
+    @Synchronized private fun persist(keepPrevious:Boolean,f:(State)->State) {
         val old=state.value
         val next=f(old)
         val db=writableDatabase
         db.transaction {
+            if(keepPrevious) write("before-import",codec.encodeToString(old.snapshot()))
             if(next.logs!==old.logs) write("logs",codec.encodeToString(next.logs))
             if(next.book!==old.book) write("book",codec.encodeToString(next.book))
             write("local",codec.encodeToString(next.local))
@@ -81,11 +73,9 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
         if(state.value.local.drive) enqueue(backup=true)
     }
     fun restoreFile(file:Archive,cloudAccount:String?=null) {
-        update { old ->
+        persist(true) { old ->
             guard(old.local.email==cloudAccount.orEmpty() && old.local.pending.isEmpty() && old.local.draft==null,"Termina los registros locales antes de restaurar.")
-            val restored=file.restored(old.local,connected=cloudAccount!=null)
-            write("before-import",codec.encodeToString(old.snapshot()))
-            restored
+            file.restored(old.local,connected=cloudAccount!=null)
         }
     }
     fun hasPrevious()=readableDatabase.rawQuery("SELECT 1 FROM data WHERE k='before-import'",null).use { it.moveToFirst() }

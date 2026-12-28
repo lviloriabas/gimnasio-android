@@ -16,14 +16,17 @@ import kotlinx.serialization.json.jsonObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-@Serializable data class Archive(val book:Book,val pending:List<Change>,val draft:Workout?,val logs:Map<Long,SessionLog> = emptyMap(),val frequency:Int?=null)
+@Serializable data class Archive(val book:Book,val pending:List<Change>,val draft:Workout?,val logs:Map<Long,SessionLog> = emptyMap(),val frequency:Int?=null,
+    val preferences:Local?=null,val created:Long=0,val version:Int=1)
 @Serializable data class Local(
     val pending:List<Change> = emptyList(), val draft:Workout?=null,
     val email:String="", val drive:Boolean=false, val theme:Int=0, val dynamic:Boolean=true,
     val timer:Boolean=false,val health:Boolean=false,val healthQueue:List<Weight> = emptyList(),
     val english:Boolean=false, val monthFirst:Boolean=false, val alpha:Boolean=true,
     val backupDue:Boolean=false,val status:String="", val synced:Long=0, val backed:Long=0,
-    val frequency:Int=DEFAULT_FREQUENCY
+    val frequency:Int=DEFAULT_FREQUENCY,
+    val accent:Int=0,val programs:List<Program> = emptyList(),val names:Map<String,String> = emptyMap(),
+    val selectedPlan:String=""
 )
 data class State(val book:Book,val local:Local,val logs:Map<Long,SessionLog> = emptyMap()) {
     val history by lazy { book.history+local.pending.flatMap { it.session?.rows.orEmpty() } }
@@ -73,14 +76,31 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
         state.value=next
     }
     fun edit(f:(Local)->Local)=update { it.copy(local=f(it.local)) }
+    fun configure(f:(Local)->Local) {
+        edit(f)
+        if(state.value.local.drive) enqueue(backup=true)
+    }
+    fun restoreFile(file:Archive,cloudAccount:String?=null) {
+        update { old ->
+            guard(old.local.email==cloudAccount.orEmpty() && old.local.pending.isEmpty() && old.local.draft==null,"Termina los registros locales antes de restaurar.")
+            val restored=file.restored(old.local,connected=cloudAccount!=null)
+            write("before-import",codec.encodeToString(old.snapshot()))
+            restored
+        }
+    }
+    fun hasPrevious()=readableDatabase.rawQuery("SELECT 1 FROM data WHERE k='before-import'",null).use { it.moveToFirst() }
+    fun previousBackup()=read("before-import")?.let { codec.decodeFromString<Archive>(it).checked() }
     fun message(s:String)=edit { it.copy(status=s) }
 
     fun finish() {
         update { s ->
             val w=s.local.draft?.takeIf { it.count>0 }?.complete() ?: return@update s
             val log=SessionLog(w.start,w.plan.title,w.rows.events())
+            val days=s.plans().filter { it.routine==w.plan.routine }
+            val index=days.indexOfFirst { it.key()==w.plan.key() }
+            val next=if(index>=0 && s.local.selectedPlan.isNotBlank()) days[(index+1)%days.size].key() else ""
             s.copy(logs=s.logs+(w.start to log),
-                local=s.local.copy(draft=null,pending=s.local.pending+Change(session=w)))
+                local=s.local.copy(draft=null,selectedPlan=next,pending=s.local.pending+Change(session=w)))
         }
         enqueue()
     }
@@ -142,22 +162,29 @@ class Sync(context:Context,params:WorkerParameters):CoroutineWorker(context,para
             if(inputData.getBoolean("restore",false)) {
                 guard(start.local.drive)
                 val saved=api.restore()
-                if(active()) store.update {
-                    guard(it.local.pending.isEmpty() && it.local.draft==null,"Termina los registros locales antes de restaurar.")
-                    State(saved.book,it.local.copy(draft=saved.draft,pending=saved.pending,
-                        frequency=saved.frequency?.takeIf { n -> n in 1..DAILY } ?: it.local.frequency,
-                        status="Copia restaurada. Revisa y sincroniza."),saved.logs)
+                if(active()) {
+                    store.restoreFile(saved,account)
+                    store.message("Copia restaurada. Revisa y sincroniza.")
                 }
                 return@withContext Result.success()
             }
             var remote=api.pull()
+            guard(remote.history.size>=start.book.history.size && remote.weights.size>=start.book.weights.size,
+                "Faltan registros en Sheets. Se conservó la copia local. Revisa la hoja.")
+            guard((start.local.programs.flatMap { it.days }.flatMap { it.goals.keys } +
+                start.local.draft?.rows.orEmpty().map { it.name }).all { it in remote.catalog },
+                "Hay ejercicios que ya no existen en Sheets.")
             val sent=mutableSetOf<String>()
             for(c in start.local.pending) {
                 if(!active()) return@withContext Result.success()
                 for(part in c.parts()) api.publish(part,remote)
                 sent.add(c.id)
             }
-            if(sent.isNotEmpty()) remote=api.pull()
+            if(sent.isNotEmpty()) {
+                val prior=remote
+                remote=api.pull()
+                guard(remote.history.size>=prior.history.size && remote.weights.size>=prior.weights.size)
+            }
             if(active()) store.update { s ->
                 guard(s.local.email==account)
                 s.copy(book=remote,local=s.local.copy(
@@ -167,7 +194,7 @@ class Sync(context:Context,params:WorkerParameters):CoroutineWorker(context,para
             if(start.local.drive && active() && store.state.value.local.backupDue) {
                 backup=true
                 val current=store.state.value
-                api.backup(Archive(current.book,current.local.pending,current.local.draft,current.logs,current.local.frequency))
+                api.backup(current.snapshot())
                 if(active()) store.edit { it.copy(backed=now(),backupDue=false,status="") }
             }
             Result.success()

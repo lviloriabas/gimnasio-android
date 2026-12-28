@@ -118,8 +118,12 @@ class Google(private val token:String, val id:String) {
         val body=listOf(meta,codec.encodeToString(data)).joinToString("") {
             "--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$it\r\n"
         }+"--$boundary--\r\n"
-        call("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart",body,
-            "multipart/related; boundary=$boundary")
+        val created=call("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart",body,
+            "multipart/related; boundary=$boundary").getValue("id").jsonPrimitive.content
+        require(created.matches(Regex("[A-Za-z0-9_-]+")))
+        // Do not rotate the two previous copies until the new file can be opened.
+        val check=codec.decodeFromJsonElement<Archive>(call("$drive/$created?alt=media")).checked()
+        if(check!=data) throw IOException("Drive verification failed")
         copies().drop(2).forEach { file ->
             val key=file.getValue("id").jsonPrimitive.content
             require(key.matches(Regex("[A-Za-z0-9_-]+")))

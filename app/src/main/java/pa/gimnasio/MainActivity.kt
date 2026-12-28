@@ -49,16 +49,7 @@ class MainActivity:ComponentActivity() {
                 val scheme=when {
                     Build.VERSION.SDK_INT>=31 && s.local.dynamic ->
                         if(dark) dynamicDarkColorScheme(this@MainActivity) else dynamicLightColorScheme(this@MainActivity)
-                    dark -> darkColorScheme(primary=Color(0xFF91EDC4),onPrimary=Color(0xFF003829),
-                        primaryContainer=Color(0xFF184C3C),onPrimaryContainer=Color(0xFFAEF7D4),
-                        secondaryContainer=Color(0xFF26453C),onSecondaryContainer=Color(0xFFD0F9E7),
-                        surface=Color(0xFF101513),background=Color(0xFF101513),
-                        surfaceContainer=Color(0xFF1C2421),surfaceContainerHigh=Color(0xFF26312D))
-                    else -> lightColorScheme(primary=Color(0xFF006B51),onPrimary=Color.White,
-                        primaryContainer=Color(0xFFBAF4D9),onPrimaryContainer=Color(0xFF053B2C),
-                        secondaryContainer=Color(0xFFD1EADF),onSecondaryContainer=Color(0xFF14382B),
-                        background=Color(0xFFF8FBF8),surface=Color(0xFFF8FBF8),
-                        surfaceContainer=Color(0xFFECF3EF),surfaceContainerHigh=Color(0xFFE2EDE7))
+                    else -> accentScheme(s.local.accent,dark)
                 }
                 MaterialTheme(colorScheme=scheme,shapes=Shapes(small=RoundedCornerShape(20.dp),medium=RoundedCornerShape(24.dp),large=RoundedCornerShape(30.dp))) {
                     val ui=remember(s.local.english,s.local.monthFirst) { Ui(s.local.english,s.local.monthFirst) }
@@ -144,6 +135,13 @@ val edge=Modifier.padding(horizontal=20.dp)
     val count=s.local.pending.size
     val bars=remember { SnackbarHostState() }
     val scope=rememberCoroutineScope()
+    var editing by rememberSaveable { mutableStateOf(false) }
+    if(editing) {
+        Box(Modifier.fillMaxSize().background(colors.surface).safeDrawingPadding(),contentAlignment=Alignment.TopCenter) {
+            Surface(Modifier.widthIn(max=650.dp),color=colors.surface,contentColor=colors.onSurface) { ProgramEditor(s,db) { editing=false } }
+        }
+        return
+    }
     BackHandler(settings || page!=0) { if(settings) settings=false else page=0 }
     Scaffold(
         snackbarHost={ SnackbarHost(bars) },
@@ -178,7 +176,7 @@ val edge=Modifier.padding(horizontal=20.dp)
             Box(Modifier.widthIn(max=650.dp).fillMaxSize()) {
                 Crossfade(if(settings) 4 else page,label="Sección") { target ->
                     when(target) {
-                        0 -> Training(s,db)
+                        0 -> Training(s,db) { editing=true }
                         1 -> History(s,db)
                         2 -> Progress(s)
                         3 -> BodyWeight(s,db)

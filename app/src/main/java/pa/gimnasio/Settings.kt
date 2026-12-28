@@ -55,9 +55,9 @@ import com.google.android.gms.common.GoogleApiAvailability
             exporting=false
         }
     }
-    var url by rememberSaveable { mutableStateOf(s.book.id) }
+    var url by rememberSaveable(s.book.id) { mutableStateOf(s.book.id) }
     val id=url.trim().substringAfter("/spreadsheets/d/").substringBefore('/').substringBefore('?')
-    var drive by rememberSaveable { mutableStateOf(l.drive) }
+    var drive by rememberSaveable(l.drive) { mutableStateOf(l.drive) }
     var mail by rememberSaveable { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
     var restore by remember { mutableStateOf(false) }
@@ -69,7 +69,8 @@ import com.google.android.gms.common.GoogleApiAvailability
     }
     val picker=rememberLauncherForActivityResult(StartActivityForResult()) { answer->
         val email=answer.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
-        if(email!=null) {
+        if(email!=null && l.email.isNotEmpty() && l.email!=email) db.message(ui("Usa la cuenta conectada.","Use your connected account."))
+        else if(email!=null) {
             mail=email
             Identity.getAuthorizationClient(ctx).authorize(permissions(email,drive)).addOnSuccessListener { auth ->
                 val pending=auth.pendingIntent
@@ -79,9 +80,10 @@ import com.google.android.gms.common.GoogleApiAvailability
         }
     }
     Column(edge.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Heading(ui("Idioma","Language"))
+        Heading(ui("Preferencias","Preferences"))
+        Text(ui("Idioma","Language"))
         Options(listOf("Español","English"),l.english) { value -> db.edit { it.copy(english=value) } }
-        Heading(ui("Fecha","Date"))
+        Text(ui("Fecha","Date"))
         Options(listOf(ui("DD/MM/AAAA","DD/MM/YYYY"),ui("MM/DD/AAAA","MM/DD/YYYY")),l.monthFirst) { value ->
             db.edit { it.copy(monthFirst=value) }
         }
@@ -97,32 +99,22 @@ import com.google.android.gms.common.GoogleApiAvailability
         HealthSetting(db,s)
         HorizontalDivider()
         Heading(ui("Apariencia","Appearance"))
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             listOf(ui("Sistema","System"),ui("Claro","Light"),ui("Oscuro","Dark")).forEachIndexed { i,t->
-                FilterChip(l.theme==i,{db.edit { it.copy(theme=i) }},{Text(t)})
+                FilterChip(l.theme==i,{db.edit { it.copy(theme=i) }},{Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {Text(t)}},modifier=Modifier.weight(1f),shape=CircleShape)
             }
         }
-        if(Build.VERSION.SDK_INT>=31) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text(ui("Colores del sistema","System colors"),Modifier.weight(1f))
-            Switch(l.dynamic,{ value -> db.edit { it.copy(dynamic=value) } })
-        }
+        AccentPicker(l,db)
         HorizontalDivider()
-        if(remember { ctx.assets.list("").orEmpty().contains("plantilla.xlsx") }) {
-            Heading(ui("Hoja de cálculo","Spreadsheet"))
-            Caption(ui("Crea una copia con el historial y los pesajes, incluidos los pendientes. Se conserva el diseño de la hoja original.","Save your history and weigh-ins, including pending entries, in the original spreadsheet layout."))
-            OutlinedButton({ excel.launch("Gym Tracker-"+date()+".xlsx") },enabled=!exporting) {
-                Text(if(exporting) ui("Preparando archivo","Preparing file") else ui("Guardar hoja de cálculo","Save spreadsheet"))
-            }
-            if(report.isNotEmpty()) Caption(ui.status(report))
-            HorizontalDivider()
-        }
         Heading("Google Sheets")
+        Caption(ui("Al finalizar una sesión o guardar un pesaje, se actualizan Historial y Peso en tu hoja original. Sin conexión, los cambios quedan en cola.",
+            "Finished workouts and weigh-ins update History and Weight in the original spreadsheet. Offline changes are queued."))
         if(s.book.id.isBlank()) SearchInput(url,ui("Enlace de Gimnasio (mejorado)","Link to Gimnasio (mejorado)")) { url=it }
-        else TextButton({
+        else SettingLink(ui("Abrir Gimnasio (mejorado)","Open Gimnasio (mejorado)")) {
             runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW,"https://docs.google.com/spreadsheets/d/$id/edit".toUri())) }
                 .onFailure { db.message("Instala un navegador para abrir la hoja.") }
-        }) { Text(ui("Abrir Gimnasio (mejorado)","Open Gimnasio (mejorado)")) }
-        Caption(s.book.history.size.toString()+ui(" registros de ejercicio, "," exercise entries, ")+s.book.weights.size+ui(" pesajes en la copia local"," weigh-ins stored locally"))
+        }
+        Caption(s.history.size.toString()+ui(" registros de ejercicio, "," exercise entries, ")+s.weights.size+ui(" pesajes en la copia local"," weigh-ins stored locally"))
         Text(if(l.email.isBlank()) ui("Guardado local","Saved locally") else l.email)
         if(l.synced>0) Caption(ui("Última sincronización, ","Last sync, ")+ui.date(date(l.synced))+", "+clock(l.synced))
         if(l.status.isNotBlank()) Text(ui.status(l.status),color=colors.primary)
@@ -136,23 +128,43 @@ import com.google.android.gms.common.GoogleApiAvailability
         if(l.email.isBlank()) {
             Caption(ui("Al conectar se enviarán los registros en cola y los nuevos entrenamientos y pesajes. Evita editar las mismas filas durante el envío.","Connecting sends queued entries, new workouts and weigh-ins. Avoid editing the same rows during sync."))
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Checkbox(drive,{drive=it});Text(ui("Copia privada en Google Drive","Private Google Drive backup"))
+                Text(ui("Copia privada en Google Drive","Private Google Drive backup"),Modifier.weight(1f));Switch(drive,{drive=it})
             }
             Action(ui("Conectar Google","Connect Google"),id.matches(Regex("[A-Za-z0-9_-]{20,120}"))) { confirm=true }
         } else {
             Action(ui("Sincronizar ahora","Sync now")) { db.message("Esperando conexión");db.enqueue(manual=true) }
             if(l.status=="Vuelve a autorizar la cuenta en Ajustes.") {
-                TextButton({drive=l.drive;confirm=true}) { Text(ui("Volver a autorizar","Authorize again")) }
+                SettingLink(ui("Volver a autorizar","Authorize again")) {drive=l.drive;confirm=true}
+            }
+            SettingLink(ui("Desconectar cuenta","Disconnect account")) {db.disconnect()}
+            HorizontalDivider()
+            Heading("Google Drive")
+            if(!l.drive) {
+                Caption(ui("Copia privada desactivada. Sheets sigue conectado.","Private backup off. Sheets remains connected."))
+                SettingLink(ui("Activar copia privada","Enable private backup")) {drive=true;confirm=true}
             }
             if(l.drive) {
+                Caption(ui("Guarda las dos últimas copias tras enviar registros o modificar rutinas. Crea una copia ahora para incluir el borrador actual.",
+                    "Keeps the two latest backups after uploads or routine changes. Back up now to include the current draft."))
                 Caption(if(l.backed>0 && !l.backupDue) ui("Copia de Drive, ","Drive backup, ")+ui.date(date(l.backed))+", "+clock(l.backed) else ui("Copia de Drive pendiente","Drive backup pending"))
-                OutlinedButton({db.enqueue(backup=true)}) { Text(ui("Crear copia en Drive","Back up to Drive")) }
-                OutlinedButton({restore=true},enabled=l.pending.isEmpty() && l.draft==null) { Text(ui("Recuperar copia de Drive","Restore from Drive")) }
+                OutlinedButton({db.enqueue(backup=true)},Modifier.fillMaxWidth()) { Text(ui("Crear copia en Drive","Back up to Drive")) }
+                OutlinedButton({restore=true},Modifier.fillMaxWidth(),enabled=l.pending.isEmpty() && l.draft==null) { Text(ui("Recuperar copia de Drive","Restore from Drive")) }
             }
-            TextButton({db.disconnect()}) { Text(ui("Desconectar cuenta","Disconnect account")) }
+
         }
         HorizontalDivider()
-        if(s.book.tips.isNotEmpty()) TextButton({tips=true}) { Text(ui("Recordatorios de la hoja","Spreadsheet reminders")) }
+        BackupControls(s,db)
+        HorizontalDivider()
+        if(remember { ctx.assets.list("").orEmpty().contains("plantilla.xlsx") }) {
+            Heading(ui("Archivo independiente","Separate file"))
+            Caption(ui("Crea una copia con el historial y los pesajes, incluidos los pendientes. Se conserva el diseño de la hoja original.","Save your history and weigh-ins, including pending entries, in the original spreadsheet layout."))
+            OutlinedButton({ excel.launch("Gym Tracker-"+date()+".xlsx") },modifier=Modifier.fillMaxWidth(),enabled=!exporting) {
+                Text(if(exporting) ui("Preparando archivo","Preparing file") else ui("Guardar hoja de cálculo","Save spreadsheet"))
+            }
+            if(report.isNotEmpty()) Caption(ui.status(report))
+            HorizontalDivider()
+        }
+        if(s.book.tips.isNotEmpty()) SettingLink(ui("Recordatorios de la hoja","Spreadsheet reminders")) {tips=true}
         Caption(ui("Diagramas de Hicham Elabbassi, react-native-body-highlighter (MIT). Los tonos indican la participación aproximada de cada grupo.","Diagrams by Hicham Elabbassi, react-native-body-highlighter (MIT). Shading indicates approximate muscle involvement."))
         Gap()
     }
@@ -175,7 +187,7 @@ import com.google.android.gms.common.GoogleApiAvailability
 }
 
 @Composable private fun Options(labels:List<String>,second:Boolean,onSelect:(Boolean)->Unit) {
-    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        labels.forEachIndexed { i,t-> FilterChip(second==(i==1),{onSelect(i==1)},{Text(t)}) }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        labels.forEachIndexed { i,t-> FilterChip(second==(i==1),{onSelect(i==1)},{Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {Text(t)}},modifier=Modifier.weight(1f),shape=CircleShape) }
     }
 }

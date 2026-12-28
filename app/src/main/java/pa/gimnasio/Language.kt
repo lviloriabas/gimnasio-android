@@ -185,6 +185,7 @@ fun Ui.status(message:String):String {
     return messages[message] ?: messages.entries.fold(message) { text,(es,en) -> text.replace(es,en) }
 }
 private val messages=mapOf(
+    "Faltan registros en Sheets. Se conservó la copia local. Revisa la hoja." to "Sheets is missing entries. Your local copy was kept. Check the spreadsheet.",
     "Hoja de cálculo guardada con historial y pesajes." to "Spreadsheet saved with history and weigh-ins.",
     "No se pudo guardar la hoja de cálculo. Revisa el espacio y el destino." to "Could not save the spreadsheet. Check storage and destination.",
     "No se pudo autorizar. Comprueba Google Play, la conexión y el cliente OAuth de Android." to "Authorization failed. Check Google Play, your connection and Android OAuth.",

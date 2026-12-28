@@ -48,15 +48,14 @@ import kotlinx.coroutines.*
         }
     }
 }
-@Composable fun Training(s:State,db:Store) {
+@Composable fun Training(s:State,db:Store,create:()->Unit) {
     val ui=LocalUi.current
     val b=s.visible
     var remove by rememberSaveable { mutableStateOf<String?>(null) }
     var reset by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableLongStateOf(0) }
     val w=s.local.draft
-    var day by rememberSaveable { mutableStateOf<String?>(null) }
-    val p=w?.plan ?: b.plans.find { it.day==day } ?: b.nextPlan()
+    val p=s.currentPlan()
     var choose by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf<String?>(null) }
     val rows=w?.rows ?: p.goals.map { Entry(it.key,0,emptyList(),it.value) }
@@ -83,13 +82,13 @@ import kotlinx.coroutines.*
                 Row(Modifier.padding(start=20.dp,top=14.dp,end=10.dp,bottom=16.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         if(w==null) Row(Modifier.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
-                            Text(ui.name(p.routine),color=colors.onSecondaryContainer,style=fonts.labelLarge)
+                            Text(s.local.routineName(p.routine,ui),color=colors.onSecondaryContainer,style=fonts.labelLarge)
                             Icon(Icons.Rounded.ExpandMore,ui("Elegir entrenamiento","Choose workout"),tint=colors.primary)
                         } else Text(ui("En curso","In progress"),color=colors.primary,style=fonts.labelLarge)
                         AnimatedContent(p,label="Día") { plan ->
                             Column {
                                 Text(ui.name(plan.title),style=fonts.headlineMedium,fontWeight=FontWeight.Bold)
-                                if(plan.day.contains("(")) Caption(ui.name(plan.day.substringAfter("(").removeSuffix(")").replaceFirstChar { it.uppercase() }))
+                                if(plan.focus().isNotEmpty()) Caption(ui.name(plan.focus()))
                                 Gap()
                                 Text(ui.exercises(plan.goals.size),style=fonts.bodyLarge)
                                 Caption(ui.sets(plan.goals.values.sum()))
@@ -147,18 +146,7 @@ import kotlinx.coroutines.*
             ui("Se quitará ${ui.name(key)} con sus series solo de esta sesión.","Remove ${ui.name(key)} and its sets from this workout only."),
             ui("Quitar","Remove"),{remove=null}) { db.edit { it.copy(draft=it.draft?.without(key)) } }
     }
-    if(choose) Sheet({choose=false}) {
-        Heading(ui("Elegir entrenamiento","Choose workout"))
-        b.plans.groupBy { it.routine }.forEach { (routine,plans)->
-            Text(ui.name(routine),color=colors.primary)
-            plans.forEach { plan->
-                Row(Modifier.fillMaxWidth().clickable { day=plan.day;choose=false }.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text(ui.name(plan.title),Modifier.weight(1f))
-                    if(plan==p) Icon(Icons.Rounded.Check,ui("Seleccionado","Selected"),tint=colors.primary)
-                }
-            }
-        }
-    }
+    if(choose) ProgramPicker(s,db,{choose=false},{choose=false;create()})
     rows.find { it.name==name }?.let { r ->
         Sheet({name=null}) {
             val ex=b.catalog.getValue(r.name)

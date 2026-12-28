@@ -59,7 +59,7 @@ fun validReps(v: String) = v.toIntOrNull()?.takeIf { it in 1..999 }
     }
 }
 @Serializable data class Plan(val routine:String, val day:String, val goals:Map<String,Int>) {
-    val title get() = day.substringAfter(" - ").substringBefore(" (")
+    val title get() = if(!day.startsWith("Día ")) day else day.substringAfter(" - ").substringBefore(" (")
 }
 @Serializable data class Weight(val at:Long,val kg:Double)
 @Serializable data class Workout(val plan:Plan, val start:Long, val rows:List<Entry>) {

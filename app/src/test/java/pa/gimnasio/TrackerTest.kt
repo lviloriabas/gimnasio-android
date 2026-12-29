@@ -12,6 +12,26 @@ class TrackerTest {
     private val draft=Workout(plan,0,plan.goals.map { Entry(it.key,0,emptyList(),it.value) })
     private val first=Lift(50.0,10,t+10000).copy(openedAt=t)
     private val second=Lift(40.0,7,t+30000).copy(openedAt=t+18000)
+    @Test fun syncButtonKeepsStatusAccessibleAndOnlyShowsActionableText() {
+        val connected=Local(email="test@example.org",synced=t)
+        val queued=connected.copy(pending=listOf(Change(weight=Weight(t,70.0))))
+        for(ui in listOf(Ui(),Ui(english=true))) {
+            val done=connected.syncIndicator(ui)
+            assertFalse(done.showText)
+            assertEquals(ui("Al día","Up to date"),done.status)
+            val local=Local().syncIndicator(ui)
+            assertFalse(local.showText)
+            assertNotEquals(done.icon,local.icon)
+            val syncing=connected.copy(status="Sincronizando con Google").syncIndicator(ui)
+            assertFalse(syncing.showText)
+            assertNotEquals(done.icon,syncing.icon)
+            val retry=connected.copy(status="Sheets sin acceso (403).").syncIndicator(ui)
+            assertTrue(retry.showText)
+            assertEquals(ui("Revisar","Review"),retry.status)
+            assertTrue(queued.syncIndicator(ui).showText)
+            assertEquals(ui("1 en cola","1 queued"),queued.copy(email="").syncIndicator(ui).status)
+        }
+    }
     @Test fun emptyLegacyDraftDoesNotRunClock() {
         val old=draft.copy(start=t)
         assertNull(old.first)

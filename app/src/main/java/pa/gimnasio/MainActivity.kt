@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.*
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -159,6 +160,38 @@ val edge=Modifier.padding(horizontal=20.dp)
             focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent,
             focusedContainerColor=colors.surfaceContainerHigh,unfocusedContainerColor=colors.surfaceContainer))
 }
+internal data class SyncIndicator(val icon:ImageVector,val status:String,val showText:Boolean=false)
+
+internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
+    val count=pending.size
+    return when {
+        count>0 -> SyncIndicator(Icons.Rounded.CloudUpload,ui("$count en cola","$count queued"),true)
+        email.isBlank() -> SyncIndicator(Icons.Rounded.CloudOff,ui("Guardado local","Saved locally"))
+        status=="Sincronizando con Google" || status=="Esperando conexión" ->
+            SyncIndicator(Icons.Rounded.Sync,ui.status(status))
+        status.isNotBlank() -> SyncIndicator(Icons.Rounded.SyncProblem,ui("Revisar","Review"),true)
+        else -> SyncIndicator(Icons.Rounded.CloudDone,ui("Al día","Up to date"))
+    }
+}
+
+@Composable private fun SyncButton(local:Local,open:()->Unit) {
+    val ui=LocalUi.current
+    val indicator=remember(local,ui) { local.syncIndicator(ui) }
+    val label=Modifier.semantics {
+        contentDescription=ui("Sincronización","Sync")
+        stateDescription=indicator.status
+    }
+    if(indicator.showText && !narrowLayout) {
+        TextButton(open,label) {
+            Icon(indicator.icon,null,Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(indicator.status,Modifier.clearAndSetSemantics {})
+        }
+    } else IconButton(open,label) {
+        Icon(indicator.icon,null,tint=if(indicator.showText) colors.primary else colors.onSurfaceVariant)
+    }
+}
+
 @Composable fun App(db:Store,s:State) {
     val ui=LocalUi.current
     val pages=listOf(ui("Entrenar","Train"),ui("Historial","History"),ui("Progreso","Progress"),ui("Peso","Weight"))
@@ -180,7 +213,6 @@ val edge=Modifier.padding(horizontal=20.dp)
     var finish by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
     val draft=s.local.draft
-    val count=s.local.pending.size
     val bars=remember { SnackbarHostState() }
     val scope=rememberCoroutineScope()
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -199,13 +231,7 @@ val edge=Modifier.padding(horizontal=20.dp)
                 if(settings) IconButton({back()}) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,ui("Volver","Back")) }
                 Text(title,Modifier.weight(1f),style=fonts.headlineSmall,fontWeight=FontWeight.Bold)
                 if(!settings) {
-
-                    TextButton({viaSettings=false;panel=2},Modifier.semantics { contentDescription=ui("Sincronización","Sync") }) {
-                        Icon(if(count>0) Icons.Rounded.CloudUpload else if(s.local.email.isBlank() || s.local.status.isNotEmpty())
-                            Icons.Rounded.CloudOff else Icons.Rounded.CloudDone,null,Modifier.size(19.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if(count>0) ui("$count en cola","$count queued") else if(s.local.email.isBlank()) "Local" else if(s.local.status.isNotEmpty()) ui("Revisar","Review") else "Sheets")
-                    }
+                    SyncButton(s.local) { viaSettings=false;panel=2 }
                     IconButton({viaSettings=true;panel=1}) { Icon(Icons.Rounded.Settings,ui("Ajustes","Settings")) }
                 }
             }

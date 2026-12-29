@@ -65,7 +65,9 @@ class MainActivity:ComponentActivity() {
                 }
                 MaterialTheme(colorScheme=scheme,typography=gymTypography,shapes=Shapes(small=RoundedCornerShape(20.dp),medium=RoundedCornerShape(24.dp),large=RoundedCornerShape(30.dp))) {
                     val ui=remember(s.local.english,s.local.monthFirst) { Ui(s.local.english,s.local.monthFirst) }
-                    CompositionLocalProvider(LocalUi provides ui, LocalAlpha provides s.local.alpha) { App(db,s) }
+                    CompositionLocalProvider(LocalUi provides ui, LocalAlpha provides s.local.alpha) {
+                        WithExerciseArt(db,s.local.exerciseArt,s.book.catalog) { App(db,s) }
+                    }
                 }
             }
         }
@@ -94,12 +96,20 @@ val edge=Modifier.padding(horizontal=20.dp)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun Catalog(title:String,choices:List<Exercise>,close:()->Unit,select:(Exercise)->Unit) {
+@Composable fun Catalog(title:String,choices:List<Exercise>,close:()->Unit,editingArt:Boolean=false,select:(Exercise)->Unit) {
     val ui=LocalUi.current
     val alpha=LocalAlpha.current
     var q by rememberSaveable { mutableStateOf("") }
-    val results=remember(choices,q,ui,alpha) {
-        ui.ordered(choices.filter { ui.matches(it.name,q) || ui.matches(it.group,q) },alpha) { it.name }
+    val ordered=remember(choices,ui,alpha) { ui.ordered(choices,alpha) { it.name } }
+    val artIndex=exerciseLibrary()
+    val index=remember(choices,artIndex) {
+        lazy { ExerciseSearch(choices.flatMap { listOf(it.name,it.group) },artIndex) }
+    }
+    val results=remember(ordered,q,index) {
+        if(q.isBlank()) ordered else {
+            val keys=index.value.matches(q)
+            ordered.filter { it.name in keys || it.group in keys }
+        }
     }
     val list=rememberLazyListState()
     LaunchedEffect(q) { list.scrollToItem(0) }
@@ -109,12 +119,20 @@ val edge=Modifier.padding(horizontal=20.dp)
             Gap()
             SearchInput(q,ui("Ejercicio o músculo","Exercise or muscle")) {q=it}
             Gap()
-            if(results.isEmpty()) Caption(ui("Sin ejercicios para esta búsqueda.","No matching exercises."))
             LazyColumn(Modifier.weight(1f),state=list) {
+                if(results.isEmpty()) item {
+                    if(q.length<=120 && artKey(q).length>=3) PrepareIllustration(q.trim())
+                    else Caption(ui("Sin coincidencias","No matches"))
+                }
                 items(results,key={it.name}) { ex ->
-                    Column(Modifier.fillMaxWidth().clickable { select(ex) }.padding(vertical=13.dp)) {
-                        Text(ex.name,style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
-                        if(ex.name!=ex.group) Caption(ui.name(ex.group))
+                    Row(Modifier.fillMaxWidth().clickable { select(ex) }.padding(vertical=9.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        ExerciseThumbnail(ex.name,editable=!editingArt)
+                        Column(Modifier.weight(1f)) {
+                            Text(ex.name,style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
+                            if(ex.name!=ex.group) Caption(ui.name(ex.group))
+                        }
+                        if(editingArt) Icon(Icons.Rounded.Edit,ui("Cambiar dibujo","Change illustration"),Modifier.size(19.dp),tint=colors.primary)
                     }
                     HorizontalDivider(color=colors.outlineVariant.copy(alpha=.5f))
                 }

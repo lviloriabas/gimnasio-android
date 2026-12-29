@@ -138,6 +138,20 @@ private val anatomyAndPlans = mapOf(
 )
 
 val LocalUi = staticCompositionLocalOf { Ui() }
+private val accentsForSearch=Regex("\\p{M}+")
+private fun searchKey(s:String)=Normalizer.normalize(s,Normalizer.Form.NFD).replace(accentsForSearch,"").lowercase().replace('-',' ')
+internal class ExerciseSearch(names:Collection<String>,art:ArtLibrary?=null) {
+    // Fold each distinct exercise and alias once, even with years of repeated entries.
+    private val labels=names.distinct().associateWith { key ->
+        listOfNotNull(key,exerciseNames[key],spanishNames[key],anatomyAndPlans[key]).map(::searchKey) +
+            art?.defaultFor(key)?.keys.orEmpty()
+    }
+    fun matches(query:String):Set<String> {
+        val q=searchKey(query.trim())
+        return labels.filterValues { group -> group.any { q in it } }.keys
+    }
+}
+
 data class Ui(val english:Boolean=false, val monthFirst:Boolean=false) {
     operator fun invoke(es:String,en:String) = if(english) en else es
     private val formatter = DateTimeFormatter.ofPattern(if(monthFirst) "MM/dd/yyyy" else "dd/MM/yyyy",Locale.ROOT)
@@ -151,9 +165,8 @@ data class Ui(val english:Boolean=false, val monthFirst:Boolean=false) {
         if(s.reps==1.0) " rep" else " reps"
     fun matches(key:String,query:String):Boolean {
         if(query.isBlank()) return true
-        fun norm(s:String)=Normalizer.normalize(s,Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"").lowercase()
-        val q=norm(query.trim())
-        return listOfNotNull(key,exerciseNames[key],spanishNames[key],anatomyAndPlans[key]).any { norm(it).contains(q) }
+        val q=searchKey(query.trim())
+        return listOfNotNull(key,exerciseNames[key],spanishNames[key],anatomyAndPlans[key]).any { searchKey(it).contains(q) }
     }
     fun <T> ordered(items:List<T>,alpha:Boolean,key:(T)->String):List<T> {
         if(!alpha) return items

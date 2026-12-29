@@ -35,13 +35,19 @@ private val regions=mapOf(
     "lower-back" to "Erectores espinales","trapezius" to "Trapecios","hamstring" to "Femorales"
 )
 private data class Region(val key:String,val path:Path)
-@Composable fun Anatomy(scores:Map<String,Double>,modifier:Modifier) {
-    val ctx=LocalContext.current
-    val shapes=remember {
-        ctx.assets.open("anatomy.txt").bufferedReader().readLines().map { line->
+@Volatile private var cachedRegions:List<Region>?=null
+@Synchronized private fun loadRegions(assets:android.content.res.AssetManager):List<Region> =
+    cachedRegions ?: assets.open("anatomy.txt").bufferedReader().useLines { lines ->
+        lines.map { line ->
             val path=androidx.core.graphics.PathParser.createPathFromPathData(line.substringAfter(' '))
             Region(line.substringBefore(' '),path.asComposePath())
-        }
+        }.toList()
+    }.also { cachedRegions=it }
+
+@Composable fun Anatomy(scores:Map<String,Double>,modifier:Modifier) {
+    val assets=LocalContext.current.assets
+    val shapes by produceState(cachedRegions.orEmpty(),assets) {
+        if(value.isEmpty()) value=withContext(Dispatchers.IO) { loadRegions(assets) }
     }
     val muted=colors.onSurface.copy(alpha=.24f)
     val active=colors.primary
@@ -71,9 +77,13 @@ private data class Region(val key:String,val path:Path)
     var dateFilter by rememberSaveable { mutableStateOf<Long?>(null) }
     val selected=dateFilter?.let(LocalDate::ofEpochDay)?.takeIf { it in all }
     androidx.activity.compose.BackHandler(enabled=selected!=null) { dateFilter=null }
-    val days=remember(all,query,ui,selected) {
-        all.filterKeys { selected==null || it==selected }.mapValues { (_,list) -> list.filter { w->w.rows.any { ui.matches(it.name,query) } } }
-            .filterValues { it.isNotEmpty() }
+    val index=remember(s.history) { lazy { ExerciseSearch(s.history.map { it.name }) } }
+    val matches=remember(index,query) { if(query.isBlank()) null else index.value.matches(query) }
+    val days=remember(all,matches,selected) {
+        val byDay=if(selected==null) all else all.filterKeys { it==selected }
+        if(matches==null) byDay else byDay.mapValues { (_,list) ->
+            list.filter { w -> w.rows.any { it.name in matches } }
+        }.filterValues { it.isNotEmpty() }
     }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp,vertical=6.dp)) {
         item(key="attendance") {
@@ -104,7 +114,7 @@ private data class Region(val key:String,val path:Path)
                 Gap(8)
             }
             items(list,key={if(selected==null) it.start else "date-${it.start}"}) { session ->
-                HistoryCard(session,s.book.catalog,query,selected!=null || session.start==all.values.first().first().start)
+                HistoryCard(session,s.book.catalog,query,matches,selected!=null || session.start==all.values.first().first().start)
                 Gap(8)
             }
         }
@@ -112,12 +122,21 @@ private data class Region(val key:String,val path:Path)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun HistoryCard(session:HistorySession,catalog:Map<String,Exercise>,query:String,latest:Boolean) {
+@Composable private fun TimeLine(label:String,durations:List<String>) {
+    FlowRow(Modifier.fillMaxWidth().semantics(mergeDescendants=true) {},
+        horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Caption(label)
+        durations.forEach { Caption(it) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun HistoryCard(session:HistorySession,catalog:Map<String,Exercise>,query:String,matches:Set<String>?,latest:Boolean) {
     val ui=LocalUi.current
     val alpha=LocalAlpha.current
     var expanded by rememberSaveable(query,latest) { mutableStateOf(latest || query.isNotBlank()) }
     val rows=session.rows
-    val shown=remember(session,query,alpha,ui) { ui.ordered(rows.filter { ui.matches(it.name,query) },alpha) { it.name } }
+    val shown=remember(session,matches,alpha,ui) { ui.ordered(if(matches==null) rows else rows.filter { it.name in matches },alpha) { it.name } }
     val title=session.title?.let(ui::name) ?: rows.mapNotNull { row ->
         // Imported dates can have no time or recorded plan.
         catalog[row.name]?.group?.let(ui::name)
@@ -148,13 +167,8 @@ private data class Region(val key:String,val path:Path)
                             val sets=row.historySets(ui)
                             val timed=sets.any { it.time!=null }
                             sets.forEachIndexed { i,set ->
-                                val gap=session.interval(row.name,i)
-                                if(gap!=null && gap.previous!=row.name) {
-                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                                        Caption((if(gap.untilOpen) ui("Cambio desde ","Switch from ") else ui("Desde la serie de ","Since set of "))+
-                                            gap.previous,Modifier.weight(1f))
-                                        Caption(elapsed(gap.seconds))
-                                    }
+                                session.switchTime(row,i)?.let { duration ->
+                                    TimeLine(ui("Entre ejercicios","Between exercises"),listOf(duration))
                                 }
                                 Row(Modifier.fillMaxWidth().padding(vertical=3.dp).semantics(mergeDescendants=true) {},
                                     verticalAlignment=Alignment.CenterVertically) {
@@ -168,10 +182,7 @@ private data class Region(val key:String,val path:Path)
                             Gap(6)
                             val intervals=session.withinExerciseIntervals(row)
                             if(intervals.isNotEmpty()) {
-                                FlowRow(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                                    Caption(ui("Entre registros","Between entries"))
-                                    intervals.forEach { Caption(it) }
-                                }
+                                TimeLine(ui("Entre series","Between sets"),intervals)
                                 Gap(4)
                             }
                             val assisted=catalog[row.name]?.assisted==true
@@ -219,6 +230,7 @@ private data class Region(val key:String,val path:Path)
             item {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { picker=true }.heightIn(min=52.dp),
                     verticalAlignment=Alignment.CenterVertically) {
+                    ExerciseThumbnail(selected)
                     Text(selected,Modifier.weight(1f),style=fonts.titleLarge,fontWeight=FontWeight.Bold)
                     Icon(Icons.Rounded.ExpandMore,ui("Elegir ejercicio","Choose exercise"))
                 }

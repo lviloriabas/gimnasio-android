@@ -27,7 +27,8 @@ import java.util.concurrent.TimeUnit
     val frequency:Int=DEFAULT_FREQUENCY,
     val accent:Int=0,val programs:List<Program> = emptyList(),val names:Map<String,String> = emptyMap(),
     val selectedPlan:String="", val manualVisits:Set<Long> = emptySet(),
-    val progressExercise:String=""
+    val progressExercise:String="",
+    val exerciseArt:Map<String,String> = emptyMap()
 )
 data class State(val book:Book,val local:Local,val logs:Map<Long,SessionLog> = emptyMap()) {
     val history by lazy { book.history+local.pending.flatMap { it.session?.rows.orEmpty() } }

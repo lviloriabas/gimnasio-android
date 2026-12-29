@@ -96,3 +96,43 @@ La [frecuencia flexible de Loop](https://github.com/iSoron/uhabits/discussions/6
 - El cálculo usa el historial completo, incluidos entrenamientos finalizados sin conexión. Buscar o filtrar no cambia las cifras. Al cambiar la frecuencia se vuelve a evaluar el historial con la nueva meta.
 - La semana visible abre fechas con actividad. El calendario mensual permite cambiar de mes con gestos o botones y muestra las tres mejores rachas. Cada rango empieza y termina en una visita registrada. En empates se muestra primero la racha más reciente.
 - La meta se guarda en SQLite y viaja en la siguiente copia privada de Drive. Al recuperar una copia anterior sin ese dato se mantiene la preferencia del dispositivo. La hoja conserva su estructura.
+
+## Biblioteca de dibujos
+
+Se compararon [Workout Guide](https://github.com/bryllim/workout-guide), [Open Exercise Illustrations](https://github.com/hitmanrepo/open-exercise-illustrations) y [Open Exercise Art](https://github.com/AlexMollard/Open-Exercise-Art). La primera ofrece varias poses por movimiento, la segunda usa fondos oscuros y la tercera proporciona contornos transparentes que admiten el color del tema. Se eligió la tercera. Su autor indica que las imágenes originales se generaron con IA y se revisaron visualmente. Son referencias para reconocer movimientos. Los dibujos representan el movimiento y el tipo de carga. La geometría exacta depende del fabricante. Para diferenciar variantes se añadieron cinco iconos de Gym Tracker con geometría propia. Las referencias incluyen [la máquina abdominal con apoyo de Hammer Strength](https://www.lifefitness.com/en-us/catalog/strength-training/selectorized/hammer-strength-select-abdominal-crunch), [el remo de discos](https://www.lifefitness.com/en-us/catalog/strength-training/plate-loaded/plate-loaded-iso-lateral-row), [el press de hombros de discos](https://shop.lifefitness.com/products/hammer-strength-plate-loaded-iso-lateral-shoulder-press) y las poses de [Open Exercise Illustrations](https://github.com/hitmanrepo/open-exercise-illustrations).
+
+El selector presenta la elección guardada y el movimiento de referencia antes de ordenar las variantes por coincidencias de nombre y equipo. El buscador admite español, inglés y nombres sin tildes. Solo un nombre conocido o una elección explícita asignan una imagen. Las coincidencias parciales sirven para ordenar. El texto de búsqueda nunca se utiliza como ruta. En el historial, **Entre ejercicios** indica el intervalo hasta abrir el siguiente registro o, si se desconoce la apertura, hasta guardarlo. **Entre series** indica el tiempo entre confirmaciones consecutivas del mismo ejercicio. Las horas a la derecha de las repeticiones se mantienen para identificar cuándo se guardó cada serie. No se repite el nombre del movimiento anterior.
+
+### Procedencia y regeneración
+
+Dibujos e índice adaptados de [Open Exercise Art / Alex Mollard, revisión 8d996e27](https://github.com/AlexMollard/Open-Exercise-Art/tree/8d996e27802000873ac6d51f052a6e68a3033e5e) bajo [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Gym Tracker adapta la biblioteca mediante la selección de movimientos, las etiquetas en español, los alias, la conversión a máscaras PNG y el color dinámico. Las cinco ilustraciones de Gym Tracker se generan directamente en la clase Machines del compilador. Los 170 dibujos de la biblioteca, los cinco adicionales y el índice adaptado llevan [la licencia original](../app/src/main/assets/exercise-art/LICENSE.txt).
+
+En `app/src/main/assets/exercise-art/index.txt` cada línea contiene el identificador SVG, la etiqueta en español y, opcionalmente, nombres del catálogo separados por barras verticales. Conserva los identificadores de las versiones anteriores para respetar preferencias. Para regenerar los recursos con JDK 21, usa la carpeta `svg` de la revisión indicada y ejecuta desde la raíz del repositorio lo siguiente.
+
+```powershell
+java tools/CompileExerciseArt.java C:/ruta/Open-Exercise-Art/svg app/src/main/assets/exercise-art
+```
+
+El compilador solo interpreta los comandos y las transformaciones de esa revisión. Los PNG se versionan para que las compilaciones normales funcionen sin descargar la biblioteca ni procesar dibujos.
+
+### Rendimiento
+
+- Las miniaturas y el detalle comparten la misma máscara. El color se aplica al pintar. Las listas cargan la parte visible y los elementos que Compose anticipa. La decodificación se limita a dos tareas simultáneas fuera del hilo de la interfaz y una caché de hasta 1 MiB. Este límite se aplica a los mapas de bits retenidos por la caché.
+- Los trazados musculares y el índice de dibujos se leen una vez por proceso en segundo plano. La búsqueda de historial normaliza los nombres distintos al comenzar a buscar y reutiliza el resultado al escribir. El catálogo se ordena antes de filtrar.
+- Al modificar la interfaz, comparar versiones optimizadas con la misma base local, dispositivo y tema. Registrar tamaño de APK, tiempo hasta el primer fotograma en tres arranques en frío, percentiles de fotogramas y memoria al recorrer el catálogo de ida y vuelta. Comprobar también la primera apertura con la caché vacía y el regreso a una lista ya visitada. Los datos de un emulador con gráficos por software no predicen los fotogramas de un teléfono.
+- Las pruebas comprueban cobertura del catálogo, unicidad, transparencia, dimensiones y un presupuesto de 1 MiB para el total de PNG. También verifican búsqueda, selección, copias y tiempos con ejercicios intercalados.
+
+### Comparación local de la versión 0.4.1
+
+Se probaron ambas APK personales optimizadas en el mismo emulador Gym x86_64 con renderizado por software, el mismo tema y el mismo historial. Se hizo una primera apertura después de instalar, seguida de tres arranques en frío con `am start -S -W`. Los tiempos de apertura son los de la primera presentación de la actividad. La carga de contenido puede continuar después. Se reinició `gfxinfo` al abrir el catálogo y se hicieron cuatro desplazamientos en cada sentido. La memoria se tomó con `dumpsys meminfo` al terminar el recorrido.
+
+| Medición | 0.4.0 | 0.4.1 |
+| --- | ---: | ---: |
+| Tamaño de la APK | 4 784 164 bytes | 5 820 332 bytes |
+| Arranque en frío (mediana) | 622 ms | 659 ms |
+| Tiempo de fotograma (mediana) | 40 ms | 36 ms |
+| Tiempo de fotograma (percentil 95) | 101 ms | 93 ms |
+| Fotogramas tardíos según Android | 43,79 % | 38,36 % |
+| Memoria proporcional del proceso (PSS) | 32 274 KiB | 35 500 KiB |
+
+Estos datos sirven como referencia de desarrollo. Una sola pasada de desplazamiento por versión tiene variabilidad y hubo fotogramas tardíos en ambas. Para evaluar la fluidez real conviene repetir la prueba en un teléfono físico.

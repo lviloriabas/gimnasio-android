@@ -64,6 +64,10 @@ internal fun Entry.historySets(ui:Ui):List<HistorySet> {
     }
 }
 
+// Match a switch with the set that followed it, even for alternating exercises.
+internal fun HistorySession.switchTime(row:Entry,index:Int):String? =
+    interval(row.name,index)?.takeIf { it.previous!=row.name }?.let { elapsed(it.seconds) }
+
 internal fun HistorySession.withinExerciseIntervals(row:Entry):List<String> {
     val gaps=row.sets.indices.map { interval(row.name,it)?.takeIf { gap -> gap.previous==row.name } }
     if(gaps.none { it!=null }) return emptyList()

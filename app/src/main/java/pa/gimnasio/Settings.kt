@@ -90,6 +90,14 @@ import com.google.android.gms.common.GoogleApiAvailability
                 }
             }
             Heading(ui("Entrenamiento","Workout"))
+            var illustrations by rememberSaveable { mutableStateOf(false) }
+            var editName by rememberSaveable { mutableStateOf<String?>(null) }
+            SettingLink(ui("Dibujos de ejercicios","Exercise illustrations")) { illustrations=true }
+            if(illustrations) {
+                Catalog(ui("Dibujos de ejercicios","Exercise illustrations"),s.book.catalog.values.toList(),
+                    {illustrations=false},editingArt=true) { editName=it.name }
+                editName?.let { name -> IllustrationPicker(name) {editName=null} }
+            }
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text(ui("Ejercicios en orden alfabético","Alphabetical exercises"),Modifier.weight(1f))
                 Switch(l.alpha,{ value -> db.edit { it.copy(alpha=value) } })
@@ -111,7 +119,25 @@ import com.google.android.gms.common.GoogleApiAvailability
             }
             HorizontalDivider()
             if(s.book.tips.isNotEmpty()) SettingLink(ui("Recordatorios de la hoja","Spreadsheet reminders")) {tips=true}
-            Caption(ui("Diagramas de Hicham Elabbassi, react-native-body-highlighter (MIT). Los tonos indican la participación aproximada de cada grupo.","Diagrams by Hicham Elabbassi, react-native-body-highlighter (MIT). Shading indicates approximate muscle involvement."))
+            var credits by rememberSaveable { mutableStateOf(false) }
+            SettingLink(ui("Ilustraciones y licencias","Artwork and licenses")) {credits=true}
+            if(credits) Sheet({credits=false}) {
+                Heading(ui("Dibujos de ejercicios","Exercise illustrations"))
+                Caption("Open Exercise Art / Alex Mollard (CC BY-SA 4.0)")
+                Caption(ui("Dibujos adicionales de máquinas de Gym Tracker.","Additional machine illustrations by Gym Tracker."))
+                Caption(ui("Adaptamos el tamaño, el color y las etiquetas. Los dibujos son orientativos. Algunos agarres y máquinas pueden variar.",
+                    "Size, color and labels adapted. Illustrations are approximate. Grips and equipment may vary."))
+                val links=androidx.compose.ui.platform.LocalUriHandler.current
+                TextButton({runCatching { links.openUri("https://github.com/AlexMollard/Open-Exercise-Art") }}) {
+                    Text("Open Exercise Art")
+                }
+                TextButton({runCatching { links.openUri("https://creativecommons.org/licenses/by-sa/4.0/") }}) {
+                    Text("CC BY-SA 4.0")
+                }
+                Heading(ui("Diagramas musculares","Muscle diagrams"))
+                Caption("Hicham Elabbassi, react-native-body-highlighter (MIT)")
+                Caption(ui("Los tonos indican la participación aproximada de cada grupo.","Shading indicates approximate muscle involvement."))
+            }
             Gap()
         } else if(panel==2) {
             Heading("Google Sheets")

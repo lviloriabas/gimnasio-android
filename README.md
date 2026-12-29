@@ -12,6 +12,18 @@ Para controlar esa ventana desde el celular puedes configurar [Escritorio Remoto
 
 El lanzador presupone el SDK indicado en `local.properties` y el perfil Gym en `avd` dentro de ese SDK. La APK personal se genera con `.\build.ps1 -Personal` en esta PC.
 
+## Dibujos de ejercicios
+
+Para editar un ejercicio existente sin empezar una sesión, abre **Ajustes**, pulsa **Dibujos de ejercicios** y busca por nombre en español o inglés. También puedes elegir una ilustración mientras entrenas.
+
+En **Entrenar**, toca un ejercicio y pulsa el lápiz del dibujo. En una sesión abre el botón de información. En **Añadir ejercicio**, toca la miniatura para elegir otra ilustración. Tocar el nombre conserva la acción de añadir. En la selección puedes buscar en español o inglés, quitar el dibujo o restablecer la sugerencia.
+
+Si el nombre todavía no existe en el catálogo, escríbelo completo en **Añadir ejercicio**. Puedes dejar un dibujo preparado para ese nombre. Para registrar series, añade el ejercicio en la pestaña Ejercicios de la hoja y sincroniza. Los dibujos se asocian por nombre y no cambian el catálogo ni sus fórmulas. Una variante se puede representar con un movimiento parecido cuando no hay una ilustración exacta del agarre o la máquina.
+
+Las elecciones se incluyen en las copias JSON, SQLite y en las de Drive si están activadas. Los dibujos se consultan sin conexión. Solo se guarda la referencia elegida en la preferencia `exerciseArt`. Las copias anteriores usan las sugerencias iniciales.
+
+Se utiliza una selección de [Open Exercise Art de Alex Mollard](https://github.com/AlexMollard/Open-Exercise-Art) bajo [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Los dibujos y el índice adaptados mantienen esa licencia. Gym Tracker aporta cinco diseños de máquinas adicionales con la misma licencia. [Detalles del catálogo y reproducción de los recursos](docs/design.md#biblioteca-de-dibujos).
+
 ## Uso
 
 - En **Entrenar**, toca el título para elegir el entrenamiento por su nombre. Puedes abrir directamente cualquier ejercicio. **Añadir** busca por nombre o grupo muscular, también durante la sesión. Solo se añaden a la sesión actual. El catálogo y los planes originales se editan en Sheets. En el selector, pulsa **+ Rutina** para crear un plan con entrenamientos, ejercicios y series. El lápiz cambia el nombre visible de una rutina. Estos cambios se guardan en la aplicación y sus copias, sin modificar la pestaña Rutina.

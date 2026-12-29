@@ -151,10 +151,11 @@ import kotlinx.coroutines.*
                 .background(if(partial) colors.secondaryContainer else colors.surfaceContainer)
                 .clickable { opened=now();name=r.name }.padding(horizontal=14.dp,vertical=12.dp),
                 verticalAlignment=Alignment.CenterVertically) {
-                if(done) Icon(Icons.Rounded.CheckCircle,ui("Completado","Completed"),Modifier.width(36.dp),tint=colors.primary)
+                if(w==null) ExerciseThumbnail(ex.name)
+                else if(done) Icon(Icons.Rounded.CheckCircle,ui("Completado","Completed"),Modifier.width(36.dp),tint=colors.primary)
                 else if(partial) Box(Modifier.width(36.dp),contentAlignment=Alignment.Center) {
                     CircularProgressIndicator({r.sets.size.toFloat()/r.target},Modifier.size(21.dp),strokeWidth=3.dp)
-                } else if(w!=null) Icon(Icons.Rounded.RadioButtonUnchecked,null,Modifier.width(36.dp),tint=colors.outline)
+                } else ExerciseThumbnail(ex.name)
                 Column(Modifier.weight(1f)) {
                     Text(ex.name,style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
                     Gap(3)
@@ -208,7 +209,7 @@ import kotlinx.coroutines.*
                     Caption(ui.sets(r.target))
                     Caption(ex.low.toString()+"–"+ex.high+" reps")
                 }
-                Anatomy(ex.muscles,Modifier.fillMaxWidth().height(220.dp))
+                MovementAndMuscles(ex)
                 Heading(ui.name(ex.group))
                 val other=ex.muscles.filterKeys { it!=ex.group }.keys
                 if(other.isNotEmpty()) Caption(ui("También trabaja ","Also works ")+other.joinToString(", ") { ui.name(it) }.lowercase())
@@ -263,7 +264,7 @@ import kotlinx.coroutines.*
     }
     AnimatedVisibility(info) {
         Column {
-            Anatomy(ex.muscles,Modifier.fillMaxWidth().height(170.dp))
+            MovementAndMuscles(ex)
             Heading(ui.name(ex.group))
             if(remote && ex.hint.isNotBlank()) { Caption(ui.hint(ex.hint)) }
             if(last!=null) { Heading(ui.date(last.day));SetSummary(last) }
@@ -290,8 +291,7 @@ import kotlinx.coroutines.*
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
         FlowRow(Modifier.weight(1f).padding(end=8.dp).semantics(mergeDescendants=true) {},
             horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            if(reference==null) Caption(ui("Sin serie anterior","No previous set"))
-            else {
+            if(reference!=null) {
                 Caption(ui("Anterior","Previous"))
                 Text(ui.load(reference),style=fonts.labelLarge)
                 Text(ui.reps(reference),style=fonts.labelLarge)

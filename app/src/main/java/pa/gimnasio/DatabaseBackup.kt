@@ -44,8 +44,10 @@ internal data class DatabaseCopy(val state:State,val previous:String?,val create
         // Rebuild from one immutable revision, including the bundled book on first launch.
         SQLiteDatabase.openOrCreateDatabase(file,null).use { db ->
             db.transaction {
-                version=1
+                version=2
                 execSQL(DATA_SCHEMA)
+                execSQL(SET_SCHEMA)
+                indexSets(state.history)
                 val digest=CopyDigest()
                 fun put(k:String,v:String)=execSQL("INSERT INTO data VALUES (?,?)",arrayOf(k,digest.field(v)))
                 put("book",codec.encodeToString(state.book))
@@ -78,15 +80,18 @@ private fun Context.readDatabase(input:InputStream)=temporaryDatabase { file ->
         }
     }
     SQLiteDatabase.openDatabase(file.path,null,SQLiteDatabase.OPEN_READONLY).use { db ->
-        require(db.version==1)
+        require(db.version in 1..2)
         db.rawQuery("SELECT sql FROM sqlite_master WHERE name NOT IN ('sqlite_autoindex_data_1','android_metadata')",null).use {
-            require(it.count==1 && it.moveToFirst() && it.getString(0)==DATA_SCHEMA)
+            val expected=if(db.version==2) setOf(DATA_SCHEMA,SET_SCHEMA) else setOf(DATA_SCHEMA)
+            require(it.count==expected.size)
+            while(it.moveToNext()) require(it.getString(0) in expected)
         }
         db.rawQuery("PRAGMA quick_check(1)",null).use { require(it.moveToFirst() && it.getString(0)=="ok") }
         val digest=CopyDigest()
         fun value(k:String)=digest.field(requireNotNull(db.readValue(k)))
         val state=State(codec.decodeFromString<Book>(value("book")),codec.decodeFromString<Local>(value("local")),
             codec.decodeFromString<Map<Long,SessionLog>>(value("logs")))
+        if(db.version==2) db.verifySets(state.history)
         val previous=db.readValue("before-import")?.let { digest.field(it) }
         val created=value("exported-at").toLong()
         require(created>0 && digest.finish()==db.readValue("sha256"))

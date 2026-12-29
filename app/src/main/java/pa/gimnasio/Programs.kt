@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
                 Column {
                     plans.forEachIndexed { i,plan ->
                         val active=plan.key()==selected.key()
+                        val compact=narrowLayout
                         if(i>0) HorizontalDivider(Modifier.padding(horizontal=16.dp),color=colors.outlineVariant.copy(alpha=.5f))
                         Surface(selected=active,onClick={
                             db.edit { it.copy(selectedPlan=plan.key()) }
@@ -64,9 +65,14 @@ import androidx.compose.ui.unit.dp
                                 Column(Modifier.weight(1f)) {
                                     Text(ui.name(plan.title),style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
                                     val focus=plan.focus()
-                                    Caption(if(focus.isEmpty()) ui.exercises(plan.goals.size)+", "+ui.sets(plan.goals.values.sum())
-                                        else ui.name(focus)+", "+ui.exercises(plan.goals.size))
+                                    if(focus.isNotEmpty()) Caption(ui.name(focus))
+                                    if(compact) Caption(ui.exercises(plan.goals.size)+"    "+ui.sets(plan.goals.values.sum()))
                                 }
+                                if(!compact) Column(horizontalAlignment=Alignment.End,modifier=Modifier.padding(start=10.dp,end=6.dp)) {
+                                    Caption(ui.exercises(plan.goals.size))
+                                    Caption(ui.sets(plan.goals.values.sum()))
+                                }
+                                if(!active) Spacer(Modifier.width(24.dp))
                                 if(active) Icon(Icons.Rounded.CheckCircle,ui("Seleccionado","Selected"),tint=colors.primary)
                             }
                         }

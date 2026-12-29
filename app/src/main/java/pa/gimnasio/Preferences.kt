@@ -47,7 +47,7 @@ fun accentScheme(index:Int,dark:Boolean):ColorScheme {
         Text(ui("Colores del celular","Phone colors"),Modifier.weight(1f))
         Switch(l.dynamic,{ v->db.edit { it.copy(dynamic=v) } })
     }
-    Caption(ui("Color de acento","Accent color"))
+    Caption(if(system && l.dynamic) ui("Elige otro color para sustituir el del celular","Pick a color to override your phone colors") else ui("Color de acento","Accent color"))
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.SpaceBetween) {
         accents.forEachIndexed { i,hex ->
             val checked=(!system || !l.dynamic) && i==l.accent
@@ -113,10 +113,10 @@ fun accentScheme(index:Int,dark:Boolean):ColorScheme {
     Heading(ui("Copia completa","Full backup"))
     Caption(ui("Incluye rutinas, historial, peso, ajustes y sesión en curso. Ambos formatos están sin cifrar. SQLite incluye también el correo y la copia anterior si existen.",
         "Includes routines, history, weight, settings and your active workout. Both formats are unencrypted. SQLite also includes your email and previous backup when available."))
-    OutlinedButton({save.launch("Gym Tracker-"+date()+".json")},Modifier.fillMaxWidth(),enabled=!busy) {
+    OutlinedButton({save.launch("gym-tracker-"+date()+".json")},Modifier.fillMaxWidth(),enabled=!busy) {
         Text(ui("Exportar datos en JSON","Export data as JSON"))
     }
-    OutlinedButton({saveDb.launch("Gym Tracker-"+date()+".db")},Modifier.fillMaxWidth(),enabled=!busy) {
+    OutlinedButton({saveDb.launch("gym-tracker-"+date()+".db")},Modifier.fillMaxWidth(),enabled=!busy) {
         Text(ui("Exportar base de datos (.db)","Export database (.db)"))
     }
     val safe=s.local.email.isBlank() && s.local.pending.isEmpty() && s.local.draft==null

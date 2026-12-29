@@ -26,33 +26,57 @@ import java.util.concurrent.TimeUnit
     val backupDue:Boolean=false,val status:String="", val synced:Long=0, val backed:Long=0,
     val frequency:Int=DEFAULT_FREQUENCY,
     val accent:Int=0,val programs:List<Program> = emptyList(),val names:Map<String,String> = emptyMap(),
-    val selectedPlan:String="", val manualVisits:Set<Long> = emptySet()
+    val selectedPlan:String="", val manualVisits:Set<Long> = emptySet(),
+    val progressExercise:String=""
 )
 data class State(val book:Book,val local:Local,val logs:Map<Long,SessionLog> = emptyMap()) {
     val history by lazy { book.history+local.pending.flatMap { it.session?.rows.orEmpty() } }
     val weights by lazy { book.weights+local.pending.mapNotNull { it.weight } }
     val visible by lazy { book.copy(history=history,weights=weights) }
 }
-class Store private constructor(val context:Application):SQLiteOpenHelper(context,"gimnasio.db",null,1) {
+class Store private constructor(val context:Application):SQLiteOpenHelper(context,"gimnasio.db",null,2) {
     companion object {
         @Volatile private var cached:Store?=null
         fun get(context:Context):Store=cached ?: synchronized(this) {
             cached ?: Store(context.applicationContext as Application).also { cached=it }
         }
     }
-    override fun onCreate(db:SQLiteDatabase) = db.execSQL("CREATE TABLE data (k TEXT PRIMARY KEY,v TEXT NOT NULL)")
-    override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int)=Unit
+    override fun onCreate(db:SQLiteDatabase) {
+        db.execSQL(DATA_SCHEMA)
+        db.execSQL(SET_SCHEMA)
+    }
+    override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int) {
+        if(oldVersion<2) db.execSQL(SET_SCHEMA)
+    }
     private fun read(k:String)=readableDatabase.readValue(k)
     @Synchronized internal fun databaseCopy()=DatabaseCopy(state.value,read("before-import"),now())
     private fun write(k:String,v:String)=writableDatabase.execSQL("INSERT OR REPLACE INTO data VALUES (?,?)",arrayOf(k,v))
+    // A bundled spreadsheet may change with the APK before the first sync.
+    // Once a book has been saved, its rows and the index always commit together.
+    private var sourceStamp="stored"
     private fun initial():Book {
-        val path=if(context.assets.list("").orEmpty().contains("hoja.json")) "hoja.json" else "plan.json"
+        val path=if(context.assets.list("").orEmpty().contains("spreadsheet.json")) "spreadsheet.json" else "plan.json"
         val raw=context.assets.open(path).bufferedReader().use { it.readText() }
+        sourceStamp=CopyDigest().apply { field(raw) }.finish()
         return parseBook(codec.parseToJsonElement(raw).jsonObject)
     }
     val state=MutableStateFlow(State(read("book")?.let { codec.decodeFromString<Book>(it) } ?: initial(),
         read("local")?.let { codec.decodeFromString<Local>(it) } ?: Local(),
         read("logs")?.let { codec.decodeFromString<Map<Long,SessionLog>>(it) } ?: emptyMap()))
+
+    init {
+        val rows=state.value.history
+        val count=android.database.DatabaseUtils.queryNumEntries(readableDatabase,"progress_sets")
+        if(read("progress-source")!=sourceStamp || count!=rows.sumOf { it.sets.size.toLong() }) {
+            writableDatabase.transaction {
+                indexSets(rows)
+                write("progress-source",sourceStamp)
+            }
+        }
+    }
+    internal suspend fun progress(exercise:String)=withContext(Dispatchers.IO) {
+        readableDatabase.readSets(exercise)
+    }
 
     fun update(f:(State)->State)=persist(false,f)
     @Synchronized private fun persist(keepPrevious:Boolean,f:(State)->State) {
@@ -60,9 +84,15 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
         val next=f(old)
         val db=writableDatabase
         db.transaction {
+            if(next.book.history!==old.book.history || next.local.pending!==old.local.pending) {
+                indexSets(next.history,old.history)
+            }
             if(keepPrevious) write("before-import",codec.encodeToString(old.snapshot()))
             if(next.logs!==old.logs) write("logs",codec.encodeToString(next.logs))
-            if(next.book!==old.book) write("book",codec.encodeToString(next.book))
+            if(next.book!==old.book) {
+                write("book",codec.encodeToString(next.book))
+                write("progress-source","stored")
+            }
             write("local",codec.encodeToString(next.local))
         }
         state.value=next

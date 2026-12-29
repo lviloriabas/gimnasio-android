@@ -33,18 +33,28 @@ import kotlinx.coroutines.*
     val row=w.rows.find { r->r.sets.any { it.at==last } }
     val rest=if(row==null || !s.local.timer) 0L else (s.book.catalog[row.name]?.rest?:0)-(tick-last)/1000
     val fraction by animateFloatAsState(w.progress,label="Progress")
+    val time=elapsed(if(first==null) 0 else ((if(w.progress>=1f) last else tick)-first)/1000)
+    val percent=(w.progress*100).toInt().toString()+"%"
+    val status=if(rest>0) ui("Descanso  ","Rest  ")+elapsed(rest) else ui.sets(w.count)
+    val narrow=narrowLayout
     Surface(color=colors.surfaceContainer) {
         Column {
             LinearProgressIndicator({fraction},Modifier.fillMaxWidth())
+            if(narrow) Row(Modifier.fillMaxWidth().padding(start=16.dp,end=16.dp,top=6.dp),
+                horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                Heading(time)
+                Caption(status)
+                Heading(percent)
+            }
             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(elapsed(if(first==null) 0 else ((if(w.progress>=1f) last else tick)-first)/1000)+"   "+(w.progress*100).toInt()+"%",
-                        style=fonts.titleMedium,fontWeight=FontWeight.Bold)
-                    Caption(if(rest>0) ui("Descanso  ","Rest  ")+elapsed(rest) else ui.sets(w.count))
+                if(!narrow) Column(Modifier.weight(1f)) {
+                    Text("$time   $percent",style=fonts.titleMedium.copy(fontFeatureSettings="tnum"),fontWeight=FontWeight.Bold)
+                    Caption(status)
                 }
-                TextButton(discard,Modifier.heightIn(min=48.dp)) { Text(ui("Cancelar","Cancel"),color=colors.error) }
+                val button=if(narrow) Modifier.weight(1f) else Modifier
+                TextButton(discard,button.heightIn(min=48.dp)) { Text(ui("Cancelar","Cancel"),color=colors.error) }
                 Spacer(Modifier.width(6.dp))
-                Button(finish,enabled=w.count>0) { Text(ui("Finalizar","Finish")) }
+                Button(finish,button,enabled=w.count>0) { Text(ui("Finalizar","Finish")) }
             }
         }
     }
@@ -52,6 +62,7 @@ import kotlinx.coroutines.*
 @Composable fun Training(s:State,db:Store,create:()->Unit) {
     val ui=LocalUi.current
     val b=s.visible
+    val compact=narrowLayout
     var remove by rememberSaveable { mutableStateOf<String?>(null) }
     var reset by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableLongStateOf(0) }
@@ -61,7 +72,13 @@ import kotlinx.coroutines.*
     var name by rememberSaveable { mutableStateOf<String?>(null) }
     val rows=w?.rows ?: p.goals.map { Entry(it.key,0,emptyList(),it.value) }
     var adding by rememberSaveable { mutableStateOf(false) }
-    val displayed=remember(rows,ui,s.local.alpha) { ui.ordered(rows,s.local.alpha) { it.name } }
+    var pendingOnly by rememberSaveable(w!=null) { mutableStateOf(false) }
+    val doneCount=rows.count { it.sets.size>=it.target }
+    val filter=w!=null && pendingOnly && doneCount in 1 until rows.size
+    LaunchedEffect(doneCount,rows.size) { if(doneCount==0 || doneCount==rows.size) pendingOnly=false }
+    val displayed=remember(rows,ui,s.local.alpha,filter) {
+        ui.ordered(if(filter) rows.filter { it.sets.size<it.target } else rows,s.local.alpha) { it.name }
+    }
     fun start(extra:Exercise?=null) {
         opened=now()
         db.edit { local->
@@ -74,34 +91,38 @@ import kotlinx.coroutines.*
         adding=false
         name=it.name
     }
-    val muscles=remember(p,b.catalog) {
+    val muscles=remember(p,rows,b.catalog) {
         rows.flatMap { b.catalog[it.name]?.muscles.orEmpty().entries }.groupBy { it.key }.mapValues { it.value.maxOf { x->x.value } }
     }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=20.dp)) {
         item {
-            Surface(edge.fillMaxWidth().then(if(w==null) Modifier.clip(RoundedCornerShape(32.dp)).clickable { choose=true } else Modifier),RoundedCornerShape(32.dp),color=colors.secondaryContainer.copy(alpha=.63f)) {
-                Row(Modifier.padding(start=20.dp,top=14.dp,end=10.dp,bottom=16.dp),verticalAlignment=Alignment.CenterVertically) {
+            val shape=RoundedCornerShape(28.dp)
+            Surface(edge.fillMaxWidth().then(if(w==null) Modifier.clip(shape).clickable(
+                onClickLabel=ui("Elegir entrenamiento","Choose workout")) { choose=true } else Modifier),
+                shape,color=colors.secondaryContainer) {
+                Row(Modifier.padding(start=18.dp,top=14.dp,end=10.dp,bottom=14.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        if(w==null) Row(Modifier.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
-                            Text(s.local.routineName(p.routine,ui),color=colors.onSecondaryContainer,style=fonts.labelLarge)
-                            Icon(Icons.Rounded.ExpandMore,ui("Elegir entrenamiento","Choose workout"),tint=colors.primary)
+                        if(w==null) Row(verticalAlignment=Alignment.CenterVertically) {
+                            Text(s.local.routineName(p.routine,ui),Modifier.weight(1f,fill=false),style=fonts.labelLarge)
+                            Icon(Icons.Rounded.ExpandMore,null,Modifier.size(20.dp))
                         } else Text(ui("En curso","In progress"),color=colors.primary,style=fonts.labelLarge)
-                        AnimatedContent(p,label="Día") { plan ->
+                        Gap(4)
+                        Text(ui.name(p.title),style=if(w==null) fonts.headlineMedium else fonts.titleLarge,fontWeight=FontWeight.Bold)
+                        if(p.focus().isNotEmpty() && w==null) Text(ui.name(p.focus()),style=fonts.bodyMedium)
+                        Gap(10)
+                        if(w==null) {
                             Column {
-                                Text(ui.name(plan.title),style=fonts.headlineMedium,fontWeight=FontWeight.Bold)
-                                if(plan.focus().isNotEmpty()) Caption(ui.name(plan.focus()))
-                                Gap()
-                                Text(ui.exercises(plan.goals.size),style=fonts.bodyLarge)
-                                Caption(ui.sets(plan.goals.values.sum()))
+                                Text(ui.exercises(rows.size),style=fonts.labelLarge)
+                                Text(ui.sets(rows.sumOf { it.target }),style=fonts.bodyMedium)
                             }
-                        }
+                        } else Text("$doneCount"+ui(" de "," of ")+ui.exercises(rows.size),style=fonts.bodyMedium)
                     }
-                    Anatomy(muscles,Modifier.fillMaxWidth(.43f).aspectRatio(1f))
+                    Anatomy(muscles,Modifier.fillMaxWidth(if(w==null) .43f else .30f).aspectRatio(1f))
                 }
             }
-            Gap()
-            if(w==null) Box(edge) {
-                Action(ui("Empezar sesión","Start workout")) { start() }
+            if(w==null) {
+                Gap()
+                Box(edge) { Action(ui("Empezar sesión","Start workout")) { start() } }
             }
             Gap(8)
             Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
@@ -111,31 +132,48 @@ import kotlinx.coroutines.*
                     Text(ui("Añadir","Add"))
                 }
             }
+            if(w!=null && doneCount in 1 until rows.size) {
+                Box(edge) {
+                    Choices(listOf(ui("Todos","All"),ui("Pendientes","Remaining")+" ("+(rows.size-doneCount)+")"),
+                        if(filter) 1 else 0) { pendingOnly=it==1 }
+                }
+            }
             Gap(4)
         }
-        itemsIndexed(displayed,key={_,r->r.name}) { _,r ->
+        itemsIndexed(displayed,key={_,r->r.name}) { idx,r ->
             val ex=b.catalog[r.name] ?: return@itemsIndexed
             val done=r.sets.size>=r.target
-            Row(Modifier.fillMaxWidth().clickable { opened=now();name=r.name }.padding(horizontal=20.dp,vertical=13.dp),
+            val count=if(w==null) ui.sets(r.target) else r.sets.size.toString()+ui(" de "," of ")+ui.sets(r.target)
+            val partial=r.sets.isNotEmpty() && !done
+            val shape=RoundedCornerShape(if(idx==0) 24.dp else 5.dp,if(idx==0) 24.dp else 5.dp,
+                if(idx==displayed.lastIndex) 24.dp else 5.dp,if(idx==displayed.lastIndex) 24.dp else 5.dp)
+            Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=1.dp).clip(shape)
+                .background(if(partial) colors.secondaryContainer else colors.surfaceContainer)
+                .clickable { opened=now();name=r.name }.padding(horizontal=14.dp,vertical=12.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 if(done) Icon(Icons.Rounded.CheckCircle,ui("Completado","Completed"),Modifier.width(36.dp),tint=colors.primary)
-                else if(w!=null) Icon(Icons.Rounded.RadioButtonUnchecked,null,Modifier.width(36.dp),tint=colors.outlineVariant)
+                else if(partial) Box(Modifier.width(36.dp),contentAlignment=Alignment.Center) {
+                    CircularProgressIndicator({r.sets.size.toFloat()/r.target},Modifier.size(21.dp),strokeWidth=3.dp)
+                } else if(w!=null) Icon(Icons.Rounded.RadioButtonUnchecked,null,Modifier.width(36.dp),tint=colors.outline)
                 Column(Modifier.weight(1f)) {
                     Text(ex.name,style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
                     Gap(3)
+                    if(compact) {
+                        Text(count,style=fonts.labelLarge,color=if(done) colors.primary else colors.onSurface)
+                        if(w==null) Caption(ex.low.toString()+"–"+ex.high+" reps")
+                    }
                     if(r.sets.isEmpty()) {
                         Caption(ui.name(ex.group))
                         if(s.local.timer) Caption(ui("Descanso ","Rest ")+elapsed(ex.rest.toLong()))
                     } else SetSummary(r,compact=true)
                 }
-                Spacer(Modifier.width(8.dp))
-                Column(horizontalAlignment=Alignment.End) {
-                    Text(if(w==null) ui.sets(r.target) else r.sets.size.toString()+ui(" de "," of ")+ui.sets(r.target),
+                if(!compact) Column(Modifier.padding(start=8.dp),horizontalAlignment=Alignment.End) {
+                    Text(count,
                         style=fonts.labelLarge,color=if(done) colors.primary else colors.onSurface)
                     if(w==null) Caption(ex.low.toString()+"–"+ex.high+" reps")
                 }
             }
-            HorizontalDivider(edge,color=colors.outlineVariant.copy(alpha=.55f))
+
         }
         if(w!=null && w.count>0) item {
             TextButton({reset=true},edge) { Text(ui("Borrar todas las series","Clear all sets"),color=colors.error) }
@@ -166,7 +204,10 @@ import kotlinx.coroutines.*
                 }
             } else {
                 Text(ex.name,style=fonts.titleLarge,fontWeight=FontWeight.Bold)
-                Caption(ui.sets(r.target)+", "+ex.low+"–"+ex.high+" reps")
+                Row(horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+                    Caption(ui.sets(r.target))
+                    Caption(ex.low.toString()+"–"+ex.high+" reps")
+                }
                 Anatomy(ex.muscles,Modifier.fillMaxWidth().height(220.dp))
                 Heading(ui.name(ex.group))
                 val other=ex.muscles.filterKeys { it!=ex.group }.keys
@@ -198,7 +239,8 @@ import kotlinx.coroutines.*
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun SetEditor(row:Entry,ex:Exercise,last:Entry?,remote:Boolean,timer:Boolean,started:Long,remove:()->Unit,save:(Int,Lift?)->Unit) {
     val ui=LocalUi.current
-    var edit by remember(row.sets) { mutableStateOf<Int?>(null) }
+    var edit by rememberSaveable(row.sets) { mutableStateOf<Int?>(null) }
+    var deleteSet by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
     val index=edit ?: row.sets.size
     val previous=row.sets.getOrNull(index)
@@ -228,11 +270,15 @@ import kotlinx.coroutines.*
         }
     }
     if(row.sets.isNotEmpty()) {
-        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        val scroll=rememberScrollState()
+        LaunchedEffect(row.sets.size,scroll.maxValue) {
+            if(edit==null && scroll.maxValue<Int.MAX_VALUE) scroll.scrollTo(scroll.maxValue)
+        }
+        Row(Modifier.horizontalScroll(scroll),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             row.sets.forEachIndexed { i,set ->
                 FilterChip(edit==i,{edit=if(edit==i) null else i},{
                     Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                        Text(ui("Serie ","Set ")+(i+1))
+                        Text(ui("Serie ","Set ")+(i+1),color=colors.primary)
                         Text(ui.load(set))
                         Text(ui.reps(set))
                     }
@@ -253,12 +299,19 @@ import kotlinx.coroutines.*
         }
         val time=if(timer && remaining>0) ui("Descanso  ","Rest  ")+elapsed(remaining)
             else elapsed((tick-started)/1000)
-        Text(time,color=colors.primary,style=fonts.labelLarge)
+        Text(time,color=colors.primary,style=fonts.labelLarge.copy(fontFeatureSettings="tnum"))
     }
     key(index,row.sets.size) {
         val reps=previous?.reps ?: reference?.reps ?: row.sets.lastOrNull()?.reps
         NumberPad(suggestion?.fmt().orEmpty(),reps?.takeIf { it%1==0.0 }?.fmt().orEmpty(),ex.step,ex.limit,ex.assisted,
             if(edit==null) ui("Guardar serie","Save set") else ui("Corregir","Update")) { kg,n -> save(index,Lift(kg,n!!,now())) }
     }
-    if(edit!=null) TextButton({save(index,null)}) { Text(ui("Eliminar esta serie","Delete this set"),color=colors.error) }
+    if(edit!=null) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+            TextButton({edit=null}) { Text(ui("Dejar de editar","Stop editing")) }
+            TextButton({deleteSet=true}) { Text(ui("Eliminar serie","Delete set"),color=colors.error) }
+        }
+        if(deleteSet) Confirm(ui("¿Eliminar la serie ${index+1}?","Delete set ${index+1}?"),ex.name,
+            ui("Eliminar","Delete"),{deleteSet=false}) { save(index,null) }
+    }
 }

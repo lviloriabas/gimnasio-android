@@ -12,7 +12,7 @@ import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.*
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
@@ -33,11 +33,23 @@ class MainActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        var loaded by mutableStateOf<Store?>(null)
         lifecycleScope.launch {
-            val db=withContext(Dispatchers.IO) { Store.get(applicationContext) }
-            db.enqueue()
-            launch { syncWeights(db) }
-            setContent {
+            val store=withContext(Dispatchers.IO) { Store.get(applicationContext) }
+            loaded=store
+            store.enqueue()
+            launch { syncWeights(store) }
+        }
+        setContent {
+            val db=loaded
+            if(db==null) {
+                val theme=if(isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
+                MaterialTheme(colorScheme=theme) {
+                    Surface(Modifier.fillMaxSize()) {
+                        Box(contentAlignment=Alignment.Center) { CircularProgressIndicator() }
+                    }
+                }
+            } else {
                 val s by db.state.collectAsStateWithLifecycle()
                 val dark=when(s.local.theme) { 1->false; 2->true; else->isSystemInDarkTheme() }
                 DisposableEffect(dark) {
@@ -51,7 +63,7 @@ class MainActivity:ComponentActivity() {
                         if(dark) dynamicDarkColorScheme(this@MainActivity) else dynamicLightColorScheme(this@MainActivity)
                     else -> accentScheme(s.local.accent,dark)
                 }
-                MaterialTheme(colorScheme=scheme,shapes=Shapes(small=RoundedCornerShape(20.dp),medium=RoundedCornerShape(24.dp),large=RoundedCornerShape(30.dp))) {
+                MaterialTheme(colorScheme=scheme,typography=gymTypography,shapes=Shapes(small=RoundedCornerShape(20.dp),medium=RoundedCornerShape(24.dp),large=RoundedCornerShape(30.dp))) {
                     val ui=remember(s.local.english,s.local.monthFirst) { Ui(s.local.english,s.local.monthFirst) }
                     CompositionLocalProvider(LocalUi provides ui, LocalAlpha provides s.local.alpha) { App(db,s) }
                 }
@@ -64,7 +76,7 @@ val colors @Composable get()=MaterialTheme.colorScheme
 val fonts @Composable get()=MaterialTheme.typography
 val edge=Modifier.padding(horizontal=20.dp)
 @Composable fun Caption(text:String,modifier:Modifier=Modifier)=Text(text,modifier,color=colors.onSurfaceVariant,style=fonts.bodyMedium)
-@Composable fun Heading(text:String,modifier:Modifier=Modifier)=Text(text,modifier,style=fonts.titleMedium,fontWeight=FontWeight.SemiBold)
+@Composable fun Heading(text:String,modifier:Modifier=Modifier)=Text(text,modifier.semantics { heading() },style=fonts.titleMedium,fontWeight=FontWeight.SemiBold)
 @Composable fun Gap(n:Int=12)=Spacer(Modifier.height(n.dp))
 @Composable fun Action(text:String,enabled:Boolean=true,click:()->Unit)=Button(click,Modifier.fillMaxWidth().heightIn(min=54.dp),enabled=enabled) {
     Text(text,style=fonts.titleMedium)
@@ -117,8 +129,14 @@ val edge=Modifier.padding(horizontal=20.dp)
             verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
     }
 }
-@Composable fun SearchInput(value:String,label:String,change:(String)->Unit) {
+@Composable fun SearchInput(value:String,label:String,link:Boolean=false,change:(String)->Unit) {
+    val ui=LocalUi.current
+    val focus=androidx.compose.ui.platform.LocalFocusManager.current
     TextField(value,change,Modifier.fillMaxWidth(),singleLine=true,placeholder={ Text(label) },
+        leadingIcon={ Icon(if(link) Icons.Rounded.Link else Icons.Rounded.Search,null) },
+        trailingIcon=if(value.isEmpty()) null else ({ IconButton({change("")}) { Icon(Icons.Rounded.Close,ui("Limpiar","Clear")) } }),
+        keyboardOptions=KeyboardOptions(imeAction=androidx.compose.ui.text.input.ImeAction.Done),
+        keyboardActions=androidx.compose.foundation.text.KeyboardActions(onDone={focus.clearFocus()}),
         shape=CircleShape,colors=TextFieldDefaults.colors(
             focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent,
             focusedContainerColor=colors.surfaceContainerHigh,unfocusedContainerColor=colors.surfaceContainer))
@@ -128,7 +146,19 @@ val edge=Modifier.padding(horizontal=20.dp)
     val pages=listOf(ui("Entrenar","Train"),ui("Historial","History"),ui("Progreso","Progress"),ui("Peso","Weight"))
     val icons=listOf(Icons.Rounded.FitnessCenter,Icons.Rounded.History,Icons.AutoMirrored.Rounded.ShowChart,Icons.Rounded.MonitorWeight)
     var page by rememberSaveable { mutableIntStateOf(0) }
-    var settings by rememberSaveable { mutableStateOf(false) }
+    val savedPages=rememberSaveableStateHolder()
+    var panel by rememberSaveable { mutableIntStateOf(0) }
+    val settings=panel!=0
+    var viaSettings by rememberSaveable { mutableStateOf(false) }
+    fun back() {
+        if(panel>1 && viaSettings) panel=1 else if(settings) panel=0 else page=0
+    }
+    val title=when(panel) {
+        1 -> ui("Ajustes","Settings")
+        2 -> ui("Sincronización","Sync")
+        3 -> ui("Copias y archivos","Backups and files")
+        else -> pages[page]
+    }
     var finish by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
     val draft=s.local.draft
@@ -142,23 +172,23 @@ val edge=Modifier.padding(horizontal=20.dp)
         }
         return
     }
-    BackHandler(settings || page!=0) { if(settings) settings=false else page=0 }
+    BackHandler(settings || page!=0) { back() }
     Scaffold(
         snackbarHost={ SnackbarHost(bars) },
         topBar={
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start=20.dp,end=8.dp).heightIn(min=64.dp),
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start=if(settings) 6.dp else 20.dp,end=8.dp).heightIn(min=60.dp),
                 verticalAlignment=Alignment.CenterVertically) {
-                if(settings) IconButton({settings=false}) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,ui("Volver","Back")) }
-                Text(if(settings) ui("Ajustes","Settings") else pages[page],Modifier.weight(1f),style=fonts.headlineSmall,fontWeight=FontWeight.Bold)
+                if(settings) IconButton({back()}) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,ui("Volver","Back")) }
+                Text(title,Modifier.weight(1f),style=fonts.headlineSmall,fontWeight=FontWeight.Bold)
                 if(!settings) {
 
-                    TextButton({settings=true}) {
+                    TextButton({viaSettings=false;panel=2},Modifier.semantics { contentDescription=ui("Sincronización","Sync") }) {
                         Icon(if(count>0) Icons.Rounded.CloudUpload else if(s.local.email.isBlank() || s.local.status.isNotEmpty())
                             Icons.Rounded.CloudOff else Icons.Rounded.CloudDone,null,Modifier.size(19.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if(count>0) ui("$count en cola","$count queued") else if(s.local.email.isBlank()) "Local" else "Sheets")
+                        Text(if(count>0) ui("$count en cola","$count queued") else if(s.local.email.isBlank()) "Local" else if(s.local.status.isNotEmpty()) ui("Revisar","Review") else "Sheets")
                     }
-                    IconButton({settings=true}) { Icon(Icons.Rounded.Settings,ui("Ajustes","Settings")) }
+                    IconButton({viaSettings=true;panel=1}) { Icon(Icons.Rounded.Settings,ui("Ajustes","Settings")) }
                 }
             }
         },bottomBar={
@@ -175,21 +205,25 @@ val edge=Modifier.padding(horizontal=20.dp)
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),contentAlignment=Alignment.TopCenter) {
             Box(Modifier.widthIn(max=650.dp).fillMaxSize()) {
                 Crossfade(if(settings) 4 else page,label="Sección") { target ->
-                    when(target) {
-                        0 -> Training(s,db) { editing=true }
-                        1 -> History(s,db)
-                        2 -> Progress(s)
-                        3 -> BodyWeight(s,db)
-                        else -> Settings(s,db)
+                    savedPages.SaveableStateProvider(target) {
+                        when(target) {
+                            0 -> Training(s,db) { editing=true }
+                            1 -> History(s,db)
+                            2 -> Progress(s,db)
+                            3 -> BodyWeight(s,db)
+                            else -> Settings(s,db,panel) { panel=it }
+                        }
                     }
                 }
             }
         }
     }
     if(finish && draft!=null) Confirm(ui("¿Guardar entrenamiento?","Save workout?"),
-        ui.sets(draft.count)+", "+elapsed((draft.last-(draft.first ?: draft.last))/1000)+ui(". Solo se guardarán los ejercicios con series.",". Only exercises with logged sets will be saved."),
+        ui.sets(draft.count)+"    "+elapsed((draft.last-(draft.first ?: draft.last))/1000)+"\n"+
+            ui("Solo se guardarán los ejercicios con series.","Only exercises with logged sets will be saved."),
         ui("Guardar","Save"),{finish=false}) {
         db.finish()
+        savedPages.removeState(1)
         page=1
         scope.launch { bars.showSnackbar(ui("Sesión guardada en este teléfono","Workout saved on this phone")) }
     }

@@ -15,8 +15,8 @@ try {
     }
     $tasks = @('testDebugUnitTest', 'lintDebug')
     if ($Personal) {
-        if (!(Test-Path -LiteralPath 'app/src/private/assets/hoja.json') -or
-            !(Test-Path -LiteralPath 'app/src/private/assets/plantilla.xlsx')) {
+        if (!(Test-Path -LiteralPath 'app/src/private/assets/spreadsheet.json') -or
+            !(Test-Path -LiteralPath 'app/src/private/assets/template.xlsx')) {
             throw 'Se necesitan los dos archivos privados para generar la APK personal.'
         }
         $tasks += @('-Ppersonal=true','assemblePersonal')
@@ -26,7 +26,7 @@ try {
     & .\gradlew.bat @tasks
     if ($LASTEXITCODE -ne 0) { throw 'Error al probar o compilar Gym Tracker.' }
     if ($Personal) {
-        Copy-Item -LiteralPath app/build/outputs/apk/personal/app-personal.apk -Destination 'Gym Tracker.apk'
+        Copy-Item -LiteralPath app/build/outputs/apk/personal/app-personal.apk -Destination 'gym-tracker.apk'
     }
 } finally {
     Pop-Location

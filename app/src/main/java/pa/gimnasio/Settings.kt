@@ -34,7 +34,7 @@ import androidx.activity.result.contract.ActivityResultContracts.*
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.GoogleApiAvailability
 
-@Composable fun Settings(s:State,db:Store) {
+@Composable fun Settings(s:State,db:Store,panel:Int,open:(Int)->Unit) {
     val ui=LocalUi.current
     val ctx=LocalContext.current
     val l=s.local
@@ -46,7 +46,7 @@ import com.google.android.gms.common.GoogleApiAvailability
             exporting=true
             report=try {
                 withContext(Dispatchers.IO) {
-                    ctx.assets.open("plantilla.xlsx").use { input->
+                    ctx.assets.open("template.xlsx").use { input->
                         requireNotNull(ctx.contentResolver.openOutputStream(uri,"wt")).use { out -> exportExcel(s.visible,input,out) }
                     }
                 }
@@ -79,93 +79,105 @@ import com.google.android.gms.common.GoogleApiAvailability
             }.addOnFailureListener { db.message(failure) }
         }
     }
-    Column(edge.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Heading(ui("Preferencias","Preferences"))
-        Text(ui("Idioma","Language"))
-        Options(listOf("Español","English"),l.english) { value -> db.edit { it.copy(english=value) } }
-        Text(ui("Fecha","Date"))
-        Options(listOf(ui("DD/MM/AAAA","DD/MM/YYYY"),ui("MM/DD/AAAA","MM/DD/YYYY")),l.monthFirst) { value ->
-            db.edit { it.copy(monthFirst=value) }
-        }
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text(ui("Ejercicios en orden alfabético","Alphabetical exercises"),Modifier.weight(1f))
-            Switch(l.alpha,{ value -> db.edit { it.copy(alpha=value) } })
-        }
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text(ui("Mostrar descanso","Show rest timer"),Modifier.weight(1f))
-            Switch(l.timer,{ enabled -> db.edit { it.copy(timer=enabled) } })
-        }
-        HealthSetting(db,s)
-        HorizontalDivider()
-        Heading(ui("Apariencia","Appearance"))
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            listOf(ui("Sistema","System"),ui("Claro","Light"),ui("Oscuro","Dark")).forEachIndexed { i,t->
-                FilterChip(l.theme==i,{db.edit { it.copy(theme=i) }},{Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {Text(t)}},modifier=Modifier.weight(1f),shape=CircleShape)
+    val scroll=key(panel) { rememberScrollState() }
+    Column(edge.fillMaxSize().verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        if(panel==1) {
+            Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainer) {
+                Column(Modifier.padding(horizontal=16.dp,vertical=4.dp)) {
+                    SettingLink(ui("Sincronización","Sync")) {open(2)}
+                    HorizontalDivider(color=colors.outlineVariant)
+                    SettingLink(ui("Copias y archivos","Backups and files")) {open(3)}
+                }
             }
-        }
-        AccentPicker(l,db)
-        HorizontalDivider()
-        Heading("Google Sheets")
-        Caption(ui("Al finalizar una sesión o guardar un pesaje, se actualizan Historial y Peso en tu hoja original. Sin conexión, los cambios quedan en cola.",
-            "Finished workouts and weigh-ins update History and Weight in the original spreadsheet. Offline changes are queued."))
-        if(s.book.id.isBlank()) SearchInput(url,ui("Enlace de Gimnasio (mejorado)","Link to Gimnasio (mejorado)")) { url=it }
-        else SettingLink(ui("Abrir Gimnasio (mejorado)","Open Gimnasio (mejorado)")) {
-            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW,"https://docs.google.com/spreadsheets/d/$id/edit".toUri())) }
-                .onFailure { db.message("Instala un navegador para abrir la hoja.") }
-        }
-        Caption(s.history.size.toString()+ui(" registros de ejercicio, "," exercise entries, ")+s.weights.size+ui(" pesajes en la copia local"," weigh-ins stored locally"))
-        Text(if(l.email.isBlank()) ui("Guardado local","Saved locally") else l.email)
-        if(l.synced>0) Caption(ui("Última sincronización, ","Last sync, ")+ui.date(date(l.synced))+", "+clock(l.synced))
-        if(l.status.isNotBlank()) Text(ui.status(l.status),color=colors.primary)
-        if(l.pending.isNotEmpty()) {
-            Heading(ui("En cola, ","Queued, ")+l.pending.size)
-            l.pending.forEach { change->
-                change.session?.let { Caption(ui.date(date(it.start))+", "+ui.name(it.plan.title)+", "+ui.sets(it.count)) }
-                change.weight?.let { Caption(ui.date(date(it.at))+", "+ui.kg(it.kg)+" kg") }
+            Heading(ui("Entrenamiento","Workout"))
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Text(ui("Ejercicios en orden alfabético","Alphabetical exercises"),Modifier.weight(1f))
+                Switch(l.alpha,{ value -> db.edit { it.copy(alpha=value) } })
             }
-        }
-        if(l.email.isBlank()) {
-            Caption(ui("Al conectar se enviarán los registros en cola y los nuevos entrenamientos y pesajes. Evita editar las mismas filas durante el envío.","Connecting sends queued entries, new workouts and weigh-ins. Avoid editing the same rows during sync."))
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(ui("Copia privada en Google Drive","Private Google Drive backup"),Modifier.weight(1f));Switch(drive,{drive=it})
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Text(ui("Mostrar descanso","Show rest timer"),Modifier.weight(1f))
+                Switch(l.timer,{ enabled -> db.edit { it.copy(timer=enabled) } })
             }
-            Action(ui("Conectar Google","Connect Google"),id.matches(Regex("[A-Za-z0-9_-]{20,120}"))) { confirm=true }
-        } else {
-            Action(ui("Sincronizar ahora","Sync now")) { db.message("Esperando conexión");db.enqueue(manual=true) }
-            if(l.status=="Vuelve a autorizar la cuenta en Ajustes.") {
-                SettingLink(ui("Volver a autorizar","Authorize again")) {drive=l.drive;confirm=true}
-            }
-            SettingLink(ui("Desconectar cuenta","Disconnect account")) {db.disconnect()}
+            HealthSetting(db,s)
             HorizontalDivider()
-            Heading("Google Drive")
-            if(!l.drive) {
-                Caption(ui("Copia privada desactivada. Sheets sigue conectado.","Private backup off. Sheets remains connected."))
-                SettingLink(ui("Activar copia privada","Enable private backup")) {drive=true;confirm=true}
+            Heading(ui("Apariencia","Appearance"))
+            Choices(listOf(ui("Sistema","System"),ui("Claro","Light"),ui("Oscuro","Dark")),l.theme) { theme->db.edit { it.copy(theme=theme) } }
+            AccentPicker(l,db)
+            HorizontalDivider()
+            Heading(ui("Idioma y fecha","Language and date"))
+            Options(listOf("Español","English"),l.english) { value -> db.edit { it.copy(english=value) } }
+            Options(listOf(ui("DD/MM/AAAA","DD/MM/YYYY"),ui("MM/DD/AAAA","MM/DD/YYYY")),l.monthFirst) { value ->
+                db.edit { it.copy(monthFirst=value) }
             }
-            if(l.drive) {
-                Caption(ui("Guarda las dos últimas copias tras enviar registros o modificar rutinas. Crea una copia ahora para incluir el borrador actual.",
-                    "Keeps the two latest backups after uploads or routine changes. Back up now to include the current draft."))
-                Caption(if(l.backed>0 && !l.backupDue) ui("Copia de Drive, ","Drive backup, ")+ui.date(date(l.backed))+", "+clock(l.backed) else ui("Copia de Drive pendiente","Drive backup pending"))
-                OutlinedButton({db.enqueue(backup=true)},Modifier.fillMaxWidth()) { Text(ui("Crear copia en Drive","Back up to Drive")) }
-                OutlinedButton({restore=true},Modifier.fillMaxWidth(),enabled=l.pending.isEmpty() && l.draft==null) { Text(ui("Recuperar copia de Drive","Restore from Drive")) }
+            HorizontalDivider()
+            if(s.book.tips.isNotEmpty()) SettingLink(ui("Recordatorios de la hoja","Spreadsheet reminders")) {tips=true}
+            Caption(ui("Diagramas de Hicham Elabbassi, react-native-body-highlighter (MIT). Los tonos indican la participación aproximada de cada grupo.","Diagrams by Hicham Elabbassi, react-native-body-highlighter (MIT). Shading indicates approximate muscle involvement."))
+            Gap()
+        } else if(panel==2) {
+            Heading("Google Sheets")
+            Caption(ui("Al finalizar una sesión o guardar un pesaje, se actualizan Historial y Peso en tu hoja original. Sin conexión, los cambios quedan en cola.",
+                "Finished workouts and weigh-ins update History and Weight in the original spreadsheet. Offline changes are queued."))
+            if(s.book.id.isBlank()) SearchInput(url,ui("Enlace de la hoja","Spreadsheet link"),link=true) { url=it }
+            else SettingLink(ui("Abrir Gimnasio (mejorado)","Open Gimnasio (mejorado)")) {
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW,"https://docs.google.com/spreadsheets/d/$id/edit".toUri())) }
+                    .onFailure { db.message("Instala un navegador para abrir la hoja.") }
             }
+            Row(Modifier.fillMaxWidth()) {
+                Stat(ui("Ejercicios guardados","Exercise entries"),s.history.size.toString(),Modifier.weight(1.2f))
+                Stat(ui("Pesajes","Weigh-ins"),s.weights.size.toString(),Modifier.weight(1f))
+            }
+            Text(if(l.email.isBlank()) ui("Guardado local","Saved locally") else l.email)
+            if(l.synced>0) DataRow(ui("Última sincronización","Last sync"),ui.date(date(l.synced))+"  "+clock(l.synced))
+            if(l.status.isNotBlank()) Text(ui.status(l.status),color=colors.primary)
+            if(l.email.isNotBlank()) Action(ui("Sincronizar ahora","Sync now")) { db.message("Esperando conexión");db.enqueue(manual=true) }
+            if(l.pending.isNotEmpty()) {
+                Heading(ui("En cola","Queued")+" ("+l.pending.size+")")
+                l.pending.forEach { change->
+                    change.session?.let { DataRow(ui.date(date(it.start))+"  "+ui.name(it.plan.title),ui.sets(it.count)) }
+                    change.weight?.let { DataRow(ui.date(date(it.at)),ui.kg(it.kg)+" kg") }
+                }
+            }
+            if(l.email.isBlank()) {
+                Caption(ui("Al conectar se enviarán los registros en cola y los nuevos entrenamientos y pesajes. Evita editar las mismas filas durante el envío.","Connecting sends queued entries, new workouts and weigh-ins. Avoid editing the same rows during sync."))
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(ui("Copia privada en Google Drive","Private Google Drive backup"),Modifier.weight(1f));Switch(drive,{drive=it})
+                }
+                Action(ui("Conectar Google","Connect Google"),id.matches(Regex("[A-Za-z0-9_-]{20,120}"))) { confirm=true }
+            } else {
+                if(l.status=="Vuelve a autorizar la cuenta en Ajustes.") {
+                    SettingLink(ui("Volver a autorizar","Authorize again")) {drive=l.drive;confirm=true}
+                }
+                SettingLink(ui("Desconectar cuenta","Disconnect account")) {db.disconnect()}
+                HorizontalDivider()
+                Heading("Google Drive")
+                if(!l.drive) {
+                    Caption(ui("Copia privada desactivada. Sheets sigue conectado.","Private backup off. Sheets remains connected."))
+                    SettingLink(ui("Activar copia privada","Enable private backup")) {drive=true;confirm=true}
+                }
+                if(l.drive) {
+                    Caption(ui("Guarda las dos últimas copias tras enviar registros o modificar rutinas. Crea una copia ahora para incluir el borrador actual.",
+                        "Keeps the two latest backups after uploads or routine changes. Back up now to include the current draft."))
+                    if(l.backed>0 && !l.backupDue) DataRow(ui("Última copia","Last backup"),ui.date(date(l.backed))+"  "+clock(l.backed))
+                    else Caption(ui("Copia de Drive pendiente","Drive backup pending"))
+                    OutlinedButton({db.enqueue(backup=true)},Modifier.fillMaxWidth()) { Text(ui("Crear copia en Drive","Back up to Drive")) }
+                    OutlinedButton({restore=true},Modifier.fillMaxWidth(),enabled=l.pending.isEmpty() && l.draft==null) { Text(ui("Recuperar copia de Drive","Restore from Drive")) }
+                }
 
-        }
-        HorizontalDivider()
-        BackupControls(s,db)
-        HorizontalDivider()
-        if(remember { ctx.assets.list("").orEmpty().contains("plantilla.xlsx") }) {
-            Heading(ui("Archivo independiente","Separate file"))
-            Caption(ui("Crea una copia con el historial y los pesajes, incluidos los pendientes. Se conserva el diseño de la hoja original.","Save your history and weigh-ins, including pending entries, in the original spreadsheet layout."))
-            OutlinedButton({ excel.launch("Gym Tracker-"+date()+".xlsx") },modifier=Modifier.fillMaxWidth(),enabled=!exporting) {
-                Text(if(exporting) ui("Preparando archivo","Preparing file") else ui("Guardar hoja de cálculo","Save spreadsheet"))
             }
-            if(report.isNotEmpty()) Caption(ui.status(report))
+            Gap()
+        } else if(panel==3) {
+            BackupControls(s,db)
             HorizontalDivider()
+            if(remember { ctx.assets.list("").orEmpty().contains("template.xlsx") }) {
+                Heading(ui("Archivo independiente","Separate file"))
+                Caption(ui("Crea una copia con el historial y los pesajes, incluidos los pendientes. Se conserva el diseño de la hoja original.","Save your history and weigh-ins, including pending entries, in the original spreadsheet layout."))
+                OutlinedButton({ excel.launch("gym-tracker-"+date()+".xlsx") },modifier=Modifier.fillMaxWidth(),enabled=!exporting) {
+                    Text(if(exporting) ui("Preparando archivo","Preparing file") else ui("Guardar hoja de cálculo","Save spreadsheet"))
+                }
+                if(report.isNotEmpty()) Caption(ui.status(report))
+                HorizontalDivider()
+            }
         }
-        if(s.book.tips.isNotEmpty()) SettingLink(ui("Recordatorios de la hoja","Spreadsheet reminders")) {tips=true}
-        Caption(ui("Diagramas de Hicham Elabbassi, react-native-body-highlighter (MIT). Los tonos indican la participación aproximada de cada grupo.","Diagrams by Hicham Elabbassi, react-native-body-highlighter (MIT). Shading indicates approximate muscle involvement."))
         Gap()
     }
     if(confirm) Confirm(ui("Conectar la hoja","Connect spreadsheet"),ui("Google solicitará acceso a tus hojas de cálculo. ${stringResource(R.string.app_name)} usará el archivo seleccionado y enviará ","Google will request access to your spreadsheets. ${stringResource(R.string.app_name)} will use the selected file and send ")+l.pending.size+ui(" registros pendientes."," pending entries."),ui("Continuar","Continue"),{confirm=false}) {
@@ -187,7 +199,5 @@ import com.google.android.gms.common.GoogleApiAvailability
 }
 
 @Composable private fun Options(labels:List<String>,second:Boolean,onSelect:(Boolean)->Unit) {
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        labels.forEachIndexed { i,t-> FilterChip(second==(i==1),{onSelect(i==1)},{Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {Text(t)}},modifier=Modifier.weight(1f),shape=CircleShape) }
-    }
+    Choices(labels,if(second) 1 else 0) { onSelect(it==1) }
 }

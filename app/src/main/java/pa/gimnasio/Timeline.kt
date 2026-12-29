@@ -44,13 +44,18 @@ fun sessions(entries:List<Entry>,logs:Map<Long,SessionLog>):Map<LocalDate,List<H
 
 internal data class HistorySet(val label:String,val load:String,val reps:String,val time:String?)
 
-internal fun Entry.historySets(ui:Ui):List<HistorySet> {
+internal fun Entry.slotNumbers():List<Int> {
     // Preserve original column numbers when a spreadsheet row skips a set.
     val slots=cells.chunked(2).mapIndexedNotNull { i,pair ->
         if((pair.getOrNull(1) ?: 0.0)>0) i+1 else null
     }.takeIf { it.size==sets.size }
+    return slots ?: sets.indices.map { it+1 }
+}
+
+internal fun Entry.historySets(ui:Ui):List<HistorySet> {
+    val numbers=slotNumbers()
     return sets.mapIndexed { i,lift ->
-        val number=slots?.get(i) ?: i+1
+        val number=numbers[i]
         val label=ui("Serie $number","Set $number")+
             if(lift.type=="C") ui(" (calentamiento)"," (warm-up)") else ""
         val load=if(lift.missingKg) ui("Sin carga","Unweighted") else ui.kg(lift.kg)+" kg"

@@ -81,14 +81,17 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
                     Icon(Icons.Rounded.ExpandMore,ui("Cambiar frecuencia","Change frequency"),Modifier.size(20.dp))
                 }
             }
-            Row(Modifier.padding(start=4.dp,bottom=10.dp),verticalAlignment=Alignment.CenterVertically) {
+            Row(Modifier.padding(start=4.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {
                 Orbit(if(data.daily) n/7f else (n.toFloat()/goal).coerceAtMost(1f))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     AnimatedContent(ui.periods(data.current,data.daily),label="Streak") { value ->
                         Text(value,style=fonts.headlineMedium,fontWeight=FontWeight.Bold)
                     }
-                    Caption(ui("Mejor racha, ","Personal best, ")+ui.periods(best,data.daily))
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Caption(ui("Mejor racha","Personal best"))
+                        Text(ui.periods(best,data.daily),style=fonts.labelLarge)
+                    }
                 }
             }
             WeekLabels()

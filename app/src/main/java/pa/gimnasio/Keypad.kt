@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
@@ -80,10 +81,10 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
     val count=validReps(reps)
     val current=if(editingKg) kg else reps
     val short=LocalWindowInfo.current.containerSize.height < with(LocalDensity.current) { 730.dp.toPx() }
-    val height=if(short) 51.dp else 62.dp
+    val height=if(short) 50.dp else 60.dp
     val message=when {
         kg.isNotBlank() && !kg.endsWith(".") && weight==null -> if(body) ui("Usa entre 1 y 600 kg","Enter 1 to 600 kg") else ui("Usa entre 0 y 2000 kg","Enter 0 to 2000 kg")
-        weight!=null && limit!=null && weight>limit -> ui("Máximo del equipo, ","Equipment limit, ")+ui.kg(limit)+" kg"
+        weight!=null && limit!=null && weight>limit -> ui("Máximo del equipo  ","Equipment limit  ")+ui.kg(limit)+" kg"
         !body && reps.isNotEmpty() && count==null -> ui("Mínimo una repetición","Enter at least one rep")
         else -> null
     }
@@ -101,8 +102,11 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
     }
     @Composable fun Readout(value:String,label:String,isKg:Boolean,modifier:Modifier) {
         val active=isKg==editingKg
-        val tint by animateColorAsState(if(active) colors.primary else colors.onSurface,label="Dato activo")
-        Column(modifier.clickable { editingKg=isKg;replace=true }.padding(horizontal=6.dp,vertical=8.dp),
+        val tint by animateColorAsState(if(active && !body) colors.onPrimaryContainer else colors.onSurface,label="Dato activo")
+        val fill by animateColorAsState(if(active && !body) colors.primaryContainer else Color.Transparent,label="Input focus")
+        Column(modifier.clip(RoundedCornerShape(24.dp)).background(fill).semantics {
+            selected=active
+        }.clickable { editingKg=isKg;replace=true }.padding(horizontal=6.dp,vertical=6.dp),
             horizontalAlignment=Alignment.CenterHorizontally) {
             val typed=if(ui.english) value else value.replace('.',',')
             val padded=if(isKg && value.isNotEmpty()) decimal(value)?.let(ui::kg) ?: typed else typed.ifEmpty { "—" }

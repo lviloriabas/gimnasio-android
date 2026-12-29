@@ -57,7 +57,7 @@ class Google(private val token:String, val id:String) {
             guard(tabs[name]?.get("sheetId")?.jsonPrimitive?.int==key,"La hoja no corresponde a Gimnasio (mejorado).")
         }
         val v=read("Historial!A2:BD2","Peso!A1:B1","Rutina!A1:B141","Ejercicios!A1:AJ299",
-            "Historial!A3:S2502","Historial!AK3:AZ2502","Peso!A2:B1000","Recordatorios!A1:A69")
+            "Historial!A3:S2502","Historial!AK3:BA2502","Peso!A2:B1000","Recordatorios!A1:A69")
         val h=v[0].first()
         guard(h.str(0)=="Ejercicio" && h.str(1)=="Fecha" && h.str(3)=="kg" && h.str(18)=="Reps" &&
             h.str(36)=="Hora serie 1" && h.str(52)=="Plan de trabajo capturado" &&

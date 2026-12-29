@@ -166,7 +166,7 @@ import kotlinx.coroutines.*
                     if(r.sets.isEmpty()) {
                         Caption(ui.name(ex.group))
                         if(s.local.timer) Caption(ui("Descanso ","Rest ")+elapsed(ex.rest.toLong()))
-                    } else SetSummary(r,compact=true)
+                    } else LoggedSets(r)
                 }
                 if(!compact) Column(Modifier.padding(start=8.dp),horizontalAlignment=Alignment.End) {
                     Text(count,
@@ -215,18 +215,24 @@ import kotlinx.coroutines.*
                 if(other.isNotEmpty()) Caption(ui("También trabaja ","Also works ")+other.joinToString(", ") { ui.name(it) }.lowercase())
                 if(last!=null) {
                     Heading(ui.date(last.day))
-                    SetSummary(last)
+                    PreviousSets(last)
                 }
-                if(remote && ex.hint.isNotBlank()) { Caption(ui.hint(ex.hint)) }
                 Action(ui("Empezar con este ejercicio","Start with this exercise")) { start() }
             }
         }
     }
 }
-@Composable internal fun SetSummary(row:Entry,compact:Boolean=false) {
+@Composable private fun PreviousSets(row:Entry) {
+    val ui=LocalUi.current
+    val sets=remember(row,ui) { row.historySets(ui) }
+    val stacked=narrowLayout || row.sets.any { it.type=="C" }
+    Column { sets.forEach { SetLine(it,stacked) } }
+}
+
+@Composable private fun LoggedSets(row:Entry) {
     val ui=LocalUi.current
     val lines=row.sets.map { ui.load(it) to ui.reps(it) }
-    val displayed=if(compact && lines.distinct().size==1) lines.take(1) else lines
+    val displayed=if(lines.distinct().size==1) lines.take(1) else lines
     Column {
         displayed.forEach { (load,reps) ->
             Row(Modifier.semantics(mergeDescendants=true) {},horizontalArrangement=Arrangement.spacedBy(16.dp)) {
@@ -266,8 +272,7 @@ import kotlinx.coroutines.*
         Column {
             MovementAndMuscles(ex)
             Heading(ui.name(ex.group))
-            if(remote && ex.hint.isNotBlank()) { Caption(ui.hint(ex.hint)) }
-            if(last!=null) { Heading(ui.date(last.day));SetSummary(last) }
+            if(last!=null) { Heading(ui.date(last.day));PreviousSets(last) }
         }
     }
     if(row.sets.isNotEmpty()) {

@@ -58,8 +58,9 @@ fun validReps(v: String) = v.toIntOrNull()?.takeIf { it in 1..999 }
         return (value + if(increase) (if(assisted) -step else step) else 0.0).coerceIn(0.0,limit ?: 2000.0)
     }
 }
+internal fun planTitle(day:String) = if(!day.startsWith("Día ")) day else day.substringAfter(" - ").substringBefore(" (")
 @Serializable data class Plan(val routine:String, val day:String, val goals:Map<String,Int>) {
-    val title get() = if(!day.startsWith("Día ")) day else day.substringAfter(" - ").substringBefore(" (")
+    val title get() = planTitle(day)
 }
 @Serializable data class Weight(val at:Long,val kg:Double)
 @Serializable data class Workout(val plan:Plan, val start:Long, val rows:List<Entry>) {
@@ -111,7 +112,8 @@ fun validReps(v: String) = v.toIntOrNull()?.takeIf { it in 1..999 }
 }
 @Serializable data class Book(
     val id:String, val routine:String, val plans:List<Plan>, val catalog:Map<String,Exercise>,
-    val history:List<Entry>, val weights:List<Weight>, val tips:List<String>
+    val history:List<Entry>, val weights:List<Weight>, val tips:List<String>,
+    val sessionTitles:Map<Long,String> = emptyMap()
 ) {
     fun nextPlan():Plan {
         val days = plans.filter { it.routine==routine }.ifEmpty { plans }
@@ -152,6 +154,7 @@ fun parseBook(json:JsonObject):Book {
     }
     require(plans.isNotEmpty() && plans.any { it.routine == plan[1].str(1) })
     val times=json.grid("b")
+    val titles=mutableMapOf<Long,String>()
     val entries=json.grid("a").mapIndexedNotNull { index,row ->
         val start=row.num(1)?.let(::fromSerial) ?: return@mapIndexedNotNull null
         val t=times.getOrNull(index)
@@ -159,14 +162,21 @@ fun parseBook(json:JsonObject):Book {
             val reps=row.num(4+2*j)?.takeIf { it>0 } ?: return@mapNotNull null
             Lift(row.num(3+2*j)?:0.0,reps,t?.num(j)?.takeIf { it>25000 }?.let(::fromSerial)?:0,t?.str(j+8).orEmpty(),row.num(3+2*j)==null)
         }
-        if(sets.isEmpty() || row.str(0).isBlank()) null else Entry(row.str(0),start,sets,sets.size,(3..18).map { row.num(it) })
+        if(sets.isEmpty() || row.str(0).isBlank()) return@mapIndexedNotNull null
+        capturedTitle(t?.str(16),row.str(0),start)?.let { title ->
+            // Additional exercises may have no plan. Conflicting names are ambiguous.
+            val previous=titles[start]
+            titles[start]=if(previous==null || previous==title) title else ""
+        }
+        Entry(row.str(0),start,sets,sets.size,(3..18).map { row.num(it) })
     }
     val weights=json.grid("weight").mapNotNull { r ->
         val day=r.num(0) ?: return@mapNotNull null
         Weight(fromSerial(day),r.num(1) ?: return@mapNotNull null)
     }
     return Book(json.getValue("id").jsonPrimitive.content,plan[1].str(1),plans,catalog,entries,weights,
-        json.getValue("tips").jsonArray.map { it.jsonPrimitive.content }.filter(String::isNotBlank))
+        json.getValue("tips").jsonArray.map { it.jsonPrimitive.content }.filter(String::isNotBlank),
+        titles.filterValues(String::isNotBlank))
 }
 fun List<Weight>.averageWeek(day:LocalDate):Double? = filter { date(it.at) in day.minusDays(6)..day }
     .map { it.kg }.takeIf { it.isNotEmpty() }?.average()

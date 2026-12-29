@@ -150,16 +150,12 @@ internal fun LazyListScope.exerciseReport(progress:ExerciseProgress?,ui:Ui) {
         DataRow(stamp,ui.sets(session.sets.size))
         Gap(6)
         val multi=session.sets.first().source!=session.sets.last().source
+        val stacked=narrowLayout || session.sets.any { it.lift.type=="C" }
         session.sets.forEachIndexed { i,item ->
             val lift=item.lift
-            Row(Modifier.fillMaxWidth().padding(vertical=4.dp).semantics(mergeDescendants=true) {},
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                val number=if(multi) i+1 else item.number
-                Caption(ui("Serie ","Set ")+number+if(lift.type=="C") ui(" (calentamiento)"," (warm-up)") else "",Modifier.weight(1f))
-                Text(if(lift.missingKg) ui("Sin dato","No data") else ui.load(lift),style=fonts.titleSmall)
-                Text(ui.reps(lift),style=fonts.bodyMedium,modifier=Modifier.widthIn(min=78.dp),
-                    textAlign=androidx.compose.ui.text.style.TextAlign.End)
-            }
+            val number=if(multi) i+1 else item.number
+            val load=if(lift.missingKg) ui("Sin dato","No data") else ui.load(lift)
+            SetLine(lift.historySet(ui,number,load),stacked)
         }
         Gap(10)
         HorizontalDivider(color=colors.outlineVariant)

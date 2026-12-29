@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 
@@ -69,7 +70,7 @@ private data class Region(val key:String,val path:Path)
 @Composable fun History(s:State,db:Store) {
     val ui=LocalUi.current
     var query by rememberSaveable { mutableStateOf("") }
-    val all=remember(s.history,s.logs) { sessions(s.history,s.logs) }
+    val all=remember(s.history,s.logs,s.book.sessionTitles,s.local.pending) { s.workoutHistory() }
     val today=historyToday()
     val visits=remember(all,today,s.local.frequency,s.local.manualVisits) {
         attendance(all.keys,today,s.local.frequency,s.local.manualVisits)
@@ -121,6 +122,30 @@ private data class Region(val key:String,val path:Path)
     }
 }
 
+// Keep the same numeric edges on every row. The time column belongs to the whole session.
+@Composable internal fun SetLine(set:HistorySet,stacked:Boolean,showTime:Boolean=false) {
+    val gap=Arrangement.spacedBy(12.dp)
+    val ink=colors.onSurfaceVariant
+    val body=fonts.bodyMedium
+    val line=Modifier.fillMaxWidth().semantics(mergeDescendants=true) {}.padding(vertical=3.dp)
+    @Composable fun RowScope.values() {
+        Text(set.load,Modifier.weight(1.15f),style=body,fontWeight=FontWeight.Medium,
+            textAlign=if(stacked) TextAlign.Start else TextAlign.End)
+        Text(set.reps,Modifier.weight(if(showTime && !stacked) .95f else 1.3f),style=body,textAlign=TextAlign.End)
+    }
+    if(stacked) Column(line) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=gap) {
+            Text(set.label,Modifier.weight(1f),style=body,color=ink)
+            if(showTime && set.time!=null) Text(set.time,style=body,color=ink)
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=gap) { values() }
+    } else Row(line,horizontalArrangement=gap,verticalAlignment=Alignment.CenterVertically) {
+        Text(set.label,Modifier.weight(.85f),style=body,color=ink)
+        values()
+        if(showTime) Text(set.time.orEmpty(),Modifier.weight(.75f),style=body,color=ink,textAlign=TextAlign.End)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun TimeLine(label:String,durations:List<String>) {
     FlowRow(Modifier.fillMaxWidth().semantics(mergeDescendants=true) {},
@@ -137,10 +162,7 @@ private data class Region(val key:String,val path:Path)
     var expanded by rememberSaveable(query,latest) { mutableStateOf(latest || query.isNotBlank()) }
     val rows=session.rows
     val shown=remember(session,matches,alpha,ui) { ui.ordered(if(matches==null) rows else rows.filter { it.name in matches },alpha) { it.name } }
-    val title=session.title?.let(ui::name) ?: rows.mapNotNull { row ->
-        // Imported dates can have no time or recorded plan.
-        catalog[row.name]?.group?.let(ui::name)
-    }.distinct().take(3).joinToString(", ").ifEmpty { ui("Entrenamiento","Workout") }
+    val title=remember(session,catalog,ui) { sessionName(session.title,rows,catalog,ui) }
     Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainer) {
         Column {
             Row(Modifier.fillMaxWidth().clickable { expanded=!expanded }.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -159,25 +181,19 @@ private data class Region(val key:String,val path:Path)
             }
             AnimatedVisibility(expanded) {
                 Column(Modifier.padding(horizontal=16.dp)) {
+                    val timed=session.events.isNotEmpty()
+                    val stackSets=narrowLayout || rows.any { r -> r.sets.any { it.type=="C" } }
                     shown.forEach { row ->
                         HorizontalDivider(color=colors.outlineVariant)
                         Column(Modifier.fillMaxWidth().padding(vertical=14.dp)) {
                             Text(row.name,Modifier.semantics { heading() },fontWeight=FontWeight.SemiBold)
                             Gap(4)
-                            val sets=row.historySets(ui)
-                            val timed=sets.any { it.time!=null }
+                            val sets=remember(row,ui) { row.historySets(ui) }
                             sets.forEachIndexed { i,set ->
                                 session.switchTime(row,i)?.let { duration ->
                                     TimeLine(ui("Entre ejercicios","Between exercises"),listOf(duration))
                                 }
-                                Row(Modifier.fillMaxWidth().padding(vertical=3.dp).semantics(mergeDescendants=true) {},
-                                    verticalAlignment=Alignment.CenterVertically) {
-                                    Text(set.label,Modifier.weight(1f),style=fonts.bodyMedium,color=colors.onSurfaceVariant)
-                                    Text(set.load,Modifier.weight(1.2f),style=fonts.bodyMedium,fontWeight=FontWeight.Medium)
-                                    Text(set.reps,Modifier.weight(1f),style=fonts.bodyMedium)
-                                    if(timed) Text(set.time.orEmpty(),Modifier.weight(.75f),style=fonts.bodyMedium,
-                                        color=colors.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.End)
-                                }
+                                SetLine(set,stackSets,timed)
                             }
                             Gap(6)
                             val intervals=session.withinExerciseIntervals(row)

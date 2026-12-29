@@ -47,10 +47,16 @@ fun checkBlock(values:Grid, formulas:Grid) {
 
 private fun planSnapshot(w:Workout,r:Entry)=buildJsonObject {
     put("version",1); put("soloTrabajo",true); put("ejercicio",r.name)
-    put("fecha",r.day.toString()); put("rutina",w.plan.routine); put("dia",w.plan.day)
-    put("fase",if(w.plan.routine=="Torso/Pierna") 1 else 0)
-    put("maxSeries",r.target); put("series",r.target)
-    putJsonArray("objetivos") { w.plan.goals.forEach { (name,n) -> addJsonArray { add(name); add(n) } } }
+    put("fecha",r.day.toString()); put("rutina",w.plan.routine)
+    // The spreadsheet only counts captured days with goals toward plan progression.
+    if(w.plan.day.isBlank()) {
+        put("maxSeries",r.target)
+    } else {
+        put("dia",w.plan.day)
+        put("fase",if(w.plan.routine=="Torso/Pierna") 1 else 0)
+        put("maxSeries",r.target); put("series",r.target)
+        putJsonArray("objetivos") { w.plan.goals.forEach { (name,n) -> addJsonArray { add(name); add(n) } } }
+    }
 }.toString()
 
 private fun audit(w:Workout,r:Entry)=buildJsonObject {

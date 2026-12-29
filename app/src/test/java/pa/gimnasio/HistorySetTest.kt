@@ -1,9 +1,73 @@
 package pa.gimnasio
 
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 
 class HistorySetTest {
+    private val start=1797383260000L
+    private val plan=Plan("Torso/Pierna","Día 3 - Torso B (espalda y hombros)",mapOf("Lat pulldown" to 2))
+    private val template by lazy {
+        codec.parseToJsonElement(java.io.File("src/main/assets/plan.json").readText()).jsonObject
+    }
+    private fun row(name:String)=Entry(name,start,listOf(Lift(50.0,8,start+5000)))
+    private fun snapshot(w:Workout)=blocks(Change(session=w)).first().getValue(36)[16].toString()
+
+    private fun imported(vararg entries:Pair<String,String>):Book {
+        val a=buildJsonArray {
+            entries.forEach { (exercise,_) -> addJsonArray { add(exercise);add(serial(start));add("");add(50);add(8) } }
+        }
+        val b=buildJsonArray {
+            entries.forEach { (_,plan) -> addJsonArray { repeat(16) { add("") };add(plan) } }
+        }
+        return parseBook(JsonObject(template+mapOf("a" to a,"b" to b)))
+    }
+
+    @Test fun capturedNameSurvivesExtraExercisesSyncAndBackup() {
+        val session=Workout(plan,start,listOf(row("Lat pulldown"),row("Curl de martillo"))).forHistory(plan)
+        val book=imported("Lat pulldown" to snapshot(session),"Curl de martillo" to "")
+        val state=State(book,Local())
+        val copy=readBackup(codec.encodeToString(state.snapshot()).byteInputStream()).restored()
+        val day=copy.workoutHistory().values.single().single()
+        assertEquals("Torso B",day.title)
+        assertEquals("Upper B",sessionName(day.title,day.rows,book.catalog,Ui(english=true)))
+        assertEquals("Torso B",sessionName(day.title,day.rows.takeLast(1),book.catalog,Ui()))
+        val legacy=JsonObject(codec.encodeToJsonElement(book).jsonObject-"sessionTitles")
+        assertTrue(codec.decodeFromJsonElement<Book>(legacy).sessionTitles.isEmpty())
+    }
+
+    @Test fun logAndPendingNamesHavePriorityOverCurrentPlan() {
+        val workout=Workout(plan.copy(day="Mi sesión"),start,listOf(row("Lat pulldown")))
+        val book=parseBook(template).copy(sessionTitles=mapOf(start to "Otro plan"))
+        val pending=State(book,Local(pending=listOf(Change(session=workout))))
+        assertEquals("Mi sesión",pending.workoutHistory().values.single().single().title)
+        val log=SessionLog(start,"Sesión original",workout.rows.events())
+        assertEquals("Sesión original",pending.copy(logs=mapOf(start to log)).workoutHistory().values.single().single().title)
+    }
+
+    @Test fun individuallyAddedExercisesUseMusclesEvenAfterSync() {
+        val free=Workout(plan,start,listOf(row("Curl de martillo"),row("Abdominales en máquina"))).forHistory(plan)
+        val book=imported(free.rows.first().name to snapshot(free))
+        assertTrue(free.plan.day.isBlank())
+        val metadata=codec.parseToJsonElement(snapshot(free)).jsonObject
+        assertFalse("dia" in metadata || "objetivos" in metadata || "fase" in metadata)
+        assertEquals("Curl de martillo",metadata.getValue("ejercicio").jsonPrimitive.content)
+        assertTrue(book.sessionTitles.isEmpty())
+        assertEquals("Bíceps y Abdomen",sessionName(null,free.rows+free.rows.first(),book.catalog,Ui()))
+        assertEquals("Workout",sessionName(null,free.rows,emptyMap(),Ui(true)))
+    }
+
+    @Test fun noGuessingOnStaleMissingOrConflictingMetadata() {
+        val exercise="Lat pulldown"
+        val raw=snapshot(Workout(plan,start,listOf(row(exercise))))
+        assertNull(capturedTitle(raw,exercise,start+86400000))
+        assertNull(capturedTitle(raw,"Squat",start))
+        assertNull(capturedTitle("{",exercise,start))
+        val other=snapshot(Workout(plan.copy(day="Otro"),start,listOf(row("Squat"))))
+        assertTrue(imported(exercise to raw,"Squat" to other).sessionTitles.isEmpty())
+        assertTrue(imported(exercise to "").sessionTitles.isEmpty())
+    }
+
     @Test fun keepsEverySetInRecordedOrder() {
         val lifts=listOf(40.0,75.4,60.0,60.0,40.0,20.0,30.0,15.0).map { Lift(it,10,0) }
         val rows=Entry("Press",0,lifts).historySets(Ui())

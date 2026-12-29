@@ -159,7 +159,7 @@ import com.google.android.gms.common.GoogleApiAvailability
             if(l.pending.isNotEmpty()) {
                 Heading(ui("En cola","Queued")+" ("+l.pending.size+")")
                 l.pending.forEach { change->
-                    change.session?.let { DataRow(ui.date(date(it.start))+"  "+ui.name(it.plan.title),ui.sets(it.count)) }
+                    change.session?.let { DataRow(ui.date(date(it.start))+"  "+sessionName(it.plan.title,it.rows,s.book.catalog,ui),ui.sets(it.count)) }
                     change.weight?.let { DataRow(ui.date(date(it.at)),ui.kg(it.kg)+" kg") }
                 }
             }

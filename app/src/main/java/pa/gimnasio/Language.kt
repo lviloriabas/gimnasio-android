@@ -173,23 +173,7 @@ data class Ui(val english:Boolean=false, val monthFirst:Boolean=false) {
         val collator=Collator.getInstance(Locale.forLanguageTag(this("es","en"))).apply { strength=Collator.PRIMARY }
         return items.sortedWith { a,b -> collator.compare(key(a),key(b)) }
     }
-    fun hint(value:String):String {
-        if(!english) return value
-        return suggestions.entries.fold(value) { text,(es,en) -> text.replace(es,en) }
-            .replace(Regex("(\\d),(\\d)"),"$1.$2")
-    }
 }
-private val suggestions=mapOf(
-    "Retoma la última carga y confirma tus series" to "Resume the previous load and confirm your sets",
-    "Repite" to "Repeat", "y confirma las series en otra sesión" to "and confirm the sets in another workout",
-    "llega a" to "aim for", "Mantén las cargas. Completa las series de trabajo con" to "Keep the same weights. Complete your working sets at",
-    "antes de subir" to "before increasing", "Sube a" to "Increase to", "estimado, ajusta al equipo" to "estimate, adjust for your equipment",
-    "Estancado: baja a" to "Plateau. Reduce to", "Límite:" to "Limit", "Rango completado." to "Target range reached.",
-    "Usa otra máquina con más carga o crunch en polea. Regístralo como otro ejercicio y calibra la carga con 1-3 RIR." to
-        "Use a heavier machine or cable crunch. Log a separate exercise and adjust the load for 1-3 reps in reserve.",
-    "Usa otro equipo o una variante del mismo movimiento que permita progresar en tu rango con 1-3 RIR. Registra la variante como otro ejercicio y calibra su carga." to
-        "Use another machine or variation that allows progression with 1-3 reps in reserve. Log it separately and adjust the load."
-)
 
 fun Ui.status(message:String):String {
     if(!english) return message

@@ -32,14 +32,47 @@ data class HistorySession(val start:Long,val title:String?,val rows:List<Entry>,
         return Interval(prev.exercise,((if(known) next.opened else next.saved)-prev.saved)/1000,known)
     }
 }
-fun sessions(entries:List<Entry>,logs:Map<Long,SessionLog>):Map<LocalDate,List<HistorySession>> =
+// A forgotten or stale BA cell must never rename an unrelated workout.
+@Serializable private data class CapturedDay(val version:Int,val ejercicio:String,val fecha:String,val dia:String?=null)
+
+internal fun capturedTitle(raw:String?,exercise:String,start:Long):String? {
+    if(raw.isNullOrBlank() || raw.length>50000) return null
+    val captured=try { codec.decodeFromString<CapturedDay>(raw) } catch(_:IllegalArgumentException) { return null }
+    if(captured.version!=1 || captured.ejercicio!=exercise || captured.fecha!=date(start).toString()) return null
+    return captured.dia?.trim()?.let(::planTitle)?.takeIf { it.isNotBlank() }
+}
+
+// Extras don't replace the chosen name. A workout built entirely from extras is unplanned.
+internal fun Workout.forHistory(original:Plan?):Workout {
+    val workout=complete()
+    return if(original!=null && workout.rows.none { it.name in original.goals })
+        workout.copy(plan=plan.copy(day="")) else workout
+}
+
+internal fun State.workoutHistory():Map<LocalDate,List<HistorySession>> {
+    val pendingTitles=local.pending.mapNotNull { it.session?.let { w -> w.start to w.plan.title } }
+    return sessions(history,logs,book.sessionTitles+pendingTitles)
+}
+
+internal fun sessionName(title:String?,rows:List<Entry>,catalog:Map<String,Exercise>,ui:Ui):String {
+    if(!title.isNullOrBlank()) return ui.name(title)
+    val groups=rows.asSequence().mapNotNull { catalog[it.name]?.group?.trim()?.takeIf(String::isNotEmpty) }
+        .distinct().take(3).map(ui::name).toList()
+    return when(groups.size) {
+        0 -> ui("Entrenamiento","Workout")
+        1 -> groups.first()
+        else -> groups.dropLast(1).joinToString(", ")+ui(" y "," and ")+groups.last()
+    }
+}
+
+fun sessions(entries:List<Entry>,logs:Map<Long,SessionLog>,titles:Map<Long,String> = emptyMap()):Map<LocalDate,List<HistorySession>> =
     entries.groupBy { it.start }.toSortedMap(reverseOrder()).map { (start,rows) ->
         val log=logs[start]
         val recorded=log?.events.orEmpty().associateBy { it.exercise to it.index }
         val events=rows.events().map { event ->
             recorded[event.exercise to event.index]?.takeIf { it.saved==event.saved } ?: event
         }
-        HistorySession(start,log?.plan,rows,events)
+        HistorySession(start,(log?.plan ?: titles[start])?.takeIf(String::isNotBlank),rows,events)
     }.groupBy { date(it.start) }
 
 internal data class HistorySet(val label:String,val load:String,val reps:String,val time:String?)
@@ -52,16 +85,15 @@ internal fun Entry.slotNumbers():List<Int> {
     return slots ?: sets.indices.map { it+1 }
 }
 
+internal fun Lift.historySet(ui:Ui,number:Int,load:String=ui.load(this)):HistorySet {
+    val label=ui("Serie $number","Set $number")+
+        if(type=="C") ui(" (calentamiento)"," (warm-up)") else ""
+    return HistorySet(label,load,ui.reps(this),at.takeIf { it>0 }?.let(::clock))
+}
+
 internal fun Entry.historySets(ui:Ui):List<HistorySet> {
     val numbers=slotNumbers()
-    return sets.mapIndexed { i,lift ->
-        val number=numbers[i]
-        val label=ui("Serie $number","Set $number")+
-            if(lift.type=="C") ui(" (calentamiento)"," (warm-up)") else ""
-        val load=if(lift.missingKg) ui("Sin carga","Unweighted") else ui.kg(lift.kg)+" kg"
-        val reps=lift.reps.fmt().let { if(ui.english) it else it.replace('.',',') }
-        HistorySet(label,load,reps+if(lift.reps==1.0) " rep" else " reps",lift.at.takeIf { it>0 }?.let(::clock))
-    }
+    return sets.mapIndexed { i,lift -> lift.historySet(ui,numbers[i]) }
 }
 
 // Match a switch with the set that followed it, even for alternating exercises.

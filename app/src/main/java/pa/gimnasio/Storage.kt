@@ -120,11 +120,13 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
 
     fun finish() {
         update { s ->
-            val w=s.local.draft?.takeIf { it.count>0 }?.complete() ?: return@update s
+            val draft=s.local.draft?.takeIf { it.count>0 } ?: return@update s
+            val days=s.plans().filter { it.routine==draft.plan.routine }
+            val index=days.indexOfFirst { it.key()==draft.plan.key() }
+            val w=draft.forHistory(days.getOrNull(index))
             val log=SessionLog(w.start,w.plan.title,w.rows.events())
-            val days=s.plans().filter { it.routine==w.plan.routine }
-            val index=days.indexOfFirst { it.key()==w.plan.key() }
-            val next=if(index>=0 && s.local.selectedPlan.isNotBlank()) days[(index+1)%days.size].key() else ""
+            val next=if(w.plan.day.isBlank()) s.local.selectedPlan
+                else if(index>=0 && s.local.selectedPlan.isNotBlank()) days[(index+1)%days.size].key() else ""
             s.copy(logs=s.logs+(w.start to log),
                 local=s.local.copy(draft=null,selectedPlan=next,pending=s.local.pending+Change(session=w)))
         }

@@ -202,6 +202,7 @@ private val messages=mapOf(
     "No hay un bloque libre de nueve filas en Historial." to "No nine-row block available in History.",
     "El bloque de Historial contiene datos o fórmulas distintas. No se escribió la sesión." to "History contains unexpected data or formulas. Workout not uploaded.",
     "La hoja no corresponde a Gimnasio (mejorado)." to "This spreadsheet does not match Gimnasio (mejorado).",
+    "Hay un ejercicio con el mismo nombre en la hoja y en tu catálogo personal." to "An exercise has the same name in your spreadsheet and personal catalog.",
     "Hay ejercicios que ya no existen en Sheets." to "Some exercises no longer exist in Sheets.",
     "Ya hay ejercicios de esta sesión en Sheets. Revisa la posible duplicación." to "This workout overlaps existing exercises in Sheets. Check for duplicates.",
     "El envío necesita revisión. Se conservaron los datos locales sin repetirlo." to "Check the upload. Local data was preserved without sending it twice.",

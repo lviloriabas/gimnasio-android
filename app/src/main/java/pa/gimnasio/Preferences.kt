@@ -132,7 +132,7 @@ fun accentScheme(index:Int,dark:Boolean):ColorScheme {
         Sheet({preview=null}) {
             Heading(ui("Revisar copia","Review backup"))
             if(file.created>0) Caption(ui.date(date(file.created))+", "+clock(file.created))
-            val entries=file.book.history.withSessionChanges(file.pending).size
+            val entries=file.book.history.withSessionChanges(file.pending).size+file.preferences?.personalRows.orEmpty().size
             val weights=file.book.weights.withWeightChanges(file.pending).size
             Text("$entries "+if(entries==1) ui("registro de ejercicio","exercise entry") else ui("registros de ejercicio","exercise entries"))
             Text("$weights "+if(weights==1) ui("pesaje","weigh-in") else ui("pesajes","weigh-ins"))

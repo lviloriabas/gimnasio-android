@@ -67,7 +67,7 @@ class MainActivity:ComponentActivity() {
                 MaterialTheme(colorScheme=scheme,typography=gymTypography,shapes=Shapes(small=RoundedCornerShape(20.dp),medium=RoundedCornerShape(24.dp),large=RoundedCornerShape(30.dp))) {
                     val ui=remember(s.local.english,s.local.monthFirst) { Ui(s.local.english,s.local.monthFirst) }
                     CompositionLocalProvider(LocalUi provides ui, LocalAlpha provides s.local.alpha) {
-                        WithExerciseArt(db,s.local.exerciseArt,s.book.catalog) { App(db,s) }
+                        WithExerciseArt(db,s.local.exerciseArt,s.catalog) { App(db,s) }
                     }
                 }
             }
@@ -97,7 +97,7 @@ val edge=Modifier.padding(horizontal=20.dp)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun Catalog(title:String,choices:List<Exercise>,close:()->Unit,editingArt:Boolean=false,select:(Exercise)->Unit) {
+@Composable fun Catalog(title:String,choices:List<Exercise>,close:()->Unit,editingArt:Boolean=false,create:((String)->Unit)?=null,select:(Exercise)->Unit) {
     val ui=LocalUi.current
     val alpha=LocalAlpha.current
     var q by rememberSaveable { mutableStateOf("") }
@@ -116,13 +116,19 @@ val edge=Modifier.padding(horizontal=20.dp)
     LaunchedEffect(q) { list.scrollToItem(0) }
     ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)) {
         Column(edge.fillMaxWidth().fillMaxHeight(.82f)) {
-            Text(title,style=fonts.titleLarge,fontWeight=FontWeight.SemiBold)
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text(title,Modifier.weight(1f),style=fonts.titleLarge,fontWeight=FontWeight.SemiBold)
+                if(create!=null) FilledTonalButton({create(q.trim())}) {
+                    Icon(Icons.Rounded.Add,null,Modifier.size(18.dp))
+                    Text(ui("Nuevo","New"))
+                }
+            }
             Gap()
             SearchInput(q,ui("Ejercicio o músculo","Exercise or muscle")) {q=it}
             Gap()
             LazyColumn(Modifier.weight(1f),state=list) {
                 if(results.isEmpty()) item {
-                    if(q.length<=120 && artKey(q).length>=3) PrepareIllustration(q.trim())
+                    if(create!=null) TextButton({create(q.trim())}) { Text(ui("Crear ejercicio","Create exercise")) }
                     else Caption(ui("Sin coincidencias","No matches"))
                 }
                 items(results,key={it.name}) { ex ->
@@ -133,7 +139,7 @@ val edge=Modifier.padding(horizontal=20.dp)
                             Text(ex.name,style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
                             if(ex.name!=ex.group) Caption(ui.name(ex.group))
                         }
-                        if(editingArt) Icon(Icons.Rounded.Edit,ui("Cambiar dibujo","Change illustration"),Modifier.size(19.dp),tint=colors.primary)
+                        if(editingArt) Icon(Icons.Rounded.Edit,ui("Editar ejercicio","Edit exercise"),Modifier.size(19.dp),tint=colors.primary)
                     }
                     HorizontalDivider(color=colors.outlineVariant.copy(alpha=.5f))
                 }
@@ -165,7 +171,8 @@ internal data class SyncIndicator(val icon:ImageVector,val status:String,val sho
 internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
     val count=pending.size
     return when {
-        count>0 -> SyncIndicator(Icons.Rounded.CloudUpload,ui("$count en cola","$count queued"),true)
+        count>0 -> SyncIndicator(if(email.isBlank()) Icons.Rounded.CloudOff else Icons.Rounded.CloudUpload,
+            ui("$count en cola","$count queued"),email.isNotBlank())
         email.isBlank() -> SyncIndicator(Icons.Rounded.CloudOff,ui("Guardado local","Saved locally"))
         status=="Sincronizando con Google" || status=="Esperando conexión" ->
             SyncIndicator(Icons.Rounded.Sync,ui.status(status))
@@ -246,10 +253,10 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
         }
         return
     }
-    var editing by rememberSaveable { mutableStateOf(false) }
-    if(editing) {
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    if(editing!=null) {
         Box(Modifier.fillMaxSize().background(colors.surface).safeDrawingPadding(),contentAlignment=Alignment.TopCenter) {
-            Surface(Modifier.widthIn(max=650.dp),color=colors.surface,contentColor=colors.onSurface) { ProgramEditor(s,db) { editing=false } }
+            Surface(Modifier.widthIn(max=650.dp),color=colors.surface,contentColor=colors.onSurface) { ProgramEditor(s,db,editing.orEmpty()) { editing=null } }
         }
         return
     }
@@ -282,7 +289,7 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
                 Crossfade(if(settings) 4 else page,label="Sección") { target ->
                     savedPages.SaveableStateProvider(target) {
                         when(target) {
-                            0 -> Training(s,db) { editing=true }
+                            0 -> Training(s,db) { editing=it }
                             1 -> History(s,db) { session=codec.encodeToString(it.rows) }
                             2 -> Progress(s,db)
                             3 -> BodyWeight(s,db) { viaSettings=false;panel=4 }

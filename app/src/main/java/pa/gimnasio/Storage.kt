@@ -24,19 +24,24 @@ import java.util.concurrent.TimeUnit
     val email:String="", val drive:Boolean=false, val theme:Int=0, val dynamic:Boolean=true,
     val timer:Boolean=false,val health:Boolean=false,val healthQueue:List<Weight> = emptyList(),
     val healthOwned:Map<Long,Weight> = emptyMap(),val healthDeletes:Set<Long> = emptySet(),
+    val healthSent:Long=0,val healthIssue:String="",
     val english:Boolean=false, val monthFirst:Boolean=false, val alpha:Boolean=true,
     val backupDue:Boolean=false,val status:String="", val synced:Long=0, val backed:Long=0,
     val frequency:Int=DEFAULT_FREQUENCY,
     val accent:Int=0,val programs:List<Program> = emptyList(),val names:Map<String,String> = emptyMap(),
     val selectedPlan:String="", val manualVisits:Set<Long> = emptySet(),
     val progressExercise:String="",
+    val customExercises:Map<String,Exercise> = emptyMap(),
+    val exerciseNotes:Map<String,String> = emptyMap(),
+    val personalRows:List<Entry> = emptyList(),
     val exerciseArt:Map<String,String> = emptyMap()
 )
 data class State(val book:Book,val local:Local,val logs:Map<Long,SessionLog> = emptyMap(),
     val weightReview:WeightReview?=null) {
-    val history by lazy { book.history.withSessionChanges(local.pending) }
+    val history by lazy { visibleHistory() }
+    val catalog by lazy { if(local.customExercises.isEmpty()) book.catalog else book.catalog+local.customExercises }
     val weights by lazy { book.weights.withWeightChanges(local.pending) }
-    val visible by lazy { book.copy(history=history,weights=weights) }
+    val visible by lazy { book.copy(history=history,weights=weights,catalog=catalog) }
 }
 class Store private constructor(val context:Application):SQLiteOpenHelper(context,"gimnasio.db",null,2) {
     companion object {
@@ -92,7 +97,7 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
             (sourceStamp!="stored" && next.local.pending.any { it.revision!=null || it.correction!=null })
         val db=writableDatabase
         db.transaction {
-            if(next.book.history!==old.book.history ||
+            if(next.book.history!==old.book.history || next.local.personalRows!==old.local.personalRows ||
                 (next.local.pending!==old.local.pending &&
                     next.local.pending.filter { it.session!=null || it.correction!=null }!=old.local.pending.filter { it.session!=null || it.correction!=null })) {
                 indexSets(next.history,old.history)
@@ -135,18 +140,8 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
     }
 
     fun finish() {
-        update { s ->
-            val draft=s.local.draft?.takeIf { it.count>0 } ?: return@update s
-            val days=s.plans().filter { it.routine==draft.plan.routine }
-            val index=days.indexOfFirst { it.key()==draft.plan.key() }
-            val w=draft.forHistory(days.getOrNull(index))
-            val log=SessionLog(w.start,w.plan.title,w.rows.events())
-            val next=if(w.plan.day.isBlank()) s.local.selectedPlan
-                else if(index>=0 && s.local.selectedPlan.isNotBlank()) days[(index+1)%days.size].key() else ""
-            s.copy(logs=s.logs+(w.start to log),
-                local=s.local.copy(draft=null,selectedPlan=next,pending=s.local.pending+Change(session=w)))
-        }
-        enqueue()
+        update { it.finishWorkout() }
+        enqueue(backup=true)
     }
     fun enqueue(restore:Boolean=false,backup:Boolean=false,manual:Boolean=false) {
         if(state.value.local.email.isEmpty()) return
@@ -168,15 +163,19 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
             next
         }
         if(changed) {
-            val local=state.value.local
             enqueue(backup=true)
-            if(local.health && local.healthPending>0) {
-                val task=OneTimeWorkRequestBuilder<HealthWorker>()
-                    .setInitialDelay(local.undoDelay(),TimeUnit.MILLISECONDS).build()
-                WorkManager.getInstance(context).enqueueUniqueWork("health-weight",ExistingWorkPolicy.APPEND_OR_REPLACE,task)
-            }
+            scheduleHealth()
         }
         return changed
+    }
+
+    fun scheduleHealth() {
+        val local=state.value.local
+        if(local.health && local.healthPending>0) {
+            val task=OneTimeWorkRequestBuilder<HealthWorker>()
+                .setInitialDelay(local.undoDelay(),TimeUnit.MILLISECONDS).build()
+            WorkManager.getInstance(context).enqueueUniqueWork("health-weight",ExistingWorkPolicy.APPEND_OR_REPLACE,task)
+        }
     }
     fun saveWeight(kg:Double?,selection:WeightRevision?=null,day:java.time.LocalDate=date())=revise { state ->
         when {
@@ -259,8 +258,10 @@ class Sync(context:Context,params:WorkerParameters):CoroutineWorker(context,para
             var remote=api.pull()
             reviewApi=api
             start.checkPull(remote)
+            guard(remote.catalog.keys.none { it in start.local.customExercises },
+                "Hay un ejercicio con el mismo nombre en la hoja y en tu catálogo personal.")
             guard((start.local.programs.flatMap { it.days }.flatMap { it.goals.keys } +
-                start.local.draft?.rows.orEmpty().map { it.name }).all { it in remote.catalog },
+                start.local.draft?.rows.orEmpty().map { it.name }).all { it in remote.catalog || it in start.local.customExercises },
                 "Hay ejercicios que ya no existen en Sheets.")
             val sent=mutableSetOf<String>()
             for(c in start.local.pending) {
@@ -278,6 +279,8 @@ class Sync(context:Context,params:WorkerParameters):CoroutineWorker(context,para
             }
             if(active()) store.update { s ->
                 guard(s.local.email==account)
+                guard(remote.catalog.keys.none { it in s.local.customExercises && it !in s.book.catalog },
+                    "Hay un ejercicio con el mismo nombre en la hoja y en tu catálogo personal.")
                 s.copy(book=remote,local=s.local.copy(
                     backupDue=s.local.drive && (s.local.backupDue || sent.isNotEmpty() || inputData.getBoolean("backup",false)),
                     pending=s.local.pending.filterNot { it.id in sent },synced=now(),status="")).also { next ->

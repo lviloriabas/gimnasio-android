@@ -115,7 +115,7 @@ private data class Region(val key:String,val path:Path)
                 Gap(8)
             }
             items(list,key={if(selected==null) it.start else "date-${it.start}"}) { session ->
-                HistoryCard(session,s.book.catalog,query,matches,selected!=null || session.start==all.values.first().first().start) { edit(session) }
+                HistoryCard(session,s.catalog,query,matches,selected!=null || session.start==all.values.first().first().start) { edit(session) }
                 Gap(8)
             }
         }

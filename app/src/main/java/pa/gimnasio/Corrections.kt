@@ -128,9 +128,18 @@ internal fun State.correctSession(edit:SessionRevision,at:Long=now(),recovery:Se
     val saved=recovery ?: SessionLog(edit.to,title,events)
     val trash=if(edit.removesSets && recovery==null) listOf(DeletedRecord(removedAt=at,session=edit,
         log=log ?: SessionLog(edit.from,title,edit.before.events())))+local.trash else local.trash
+    val (owned,shared)=edit.after.partition { it.name in local.customExercises }
+    val before=edit.before.filterNot { it.name in local.customExercises }
+    val personal=if(owned.isEmpty()) local.personalRows else local.personalRows.filterNot { it.start==edit.from }+owned
+    val changes=if(before.sameSession(shared)) local.pending else local.queueCorrection(SessionRevision(before,shared))
+    return copy(logs=logs-edit.from+(edit.to to saved),
+        local=local.copy(trash=trash,pending=changes,personalRows=personal))
+}
+
+private fun Local.queueCorrection(edit:SessionRevision):List<Change> {
     // Compose consecutive unsent corrections. An Undo before the first upload
     // should not submit a delete followed by an insert.
-    val changes=local.pending.toMutableList()
+    val changes=pending.toMutableList()
     val pos=changes.indexOfLast { it.correction!=null || it.session!=null }
     val previous=changes.getOrNull(pos)?.takeUnless { it.attempted }?.correction
     if(previous!=null && previous.after.sameSession(edit.before)) {
@@ -139,8 +148,7 @@ internal fun State.correctSession(edit:SessionRevision,at:Long=now(),recovery:Se
         else if(combined.valid()) changes[pos]=Change(correction=combined)
         else changes.add(Change(correction=edit))
     } else changes.add(Change(correction=edit))
-    return copy(logs=logs-edit.from+(edit.to to saved),
-        local=local.copy(trash=trash,pending=changes))
+    return changes
 }
 
 @Serializable data class DeletedRecord(

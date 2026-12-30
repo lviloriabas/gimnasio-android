@@ -96,14 +96,7 @@ import com.google.android.gms.common.GoogleApiAvailability
                 }
             }
             Heading(ui("Entrenamiento","Workout"))
-            var illustrations by rememberSaveable { mutableStateOf(false) }
-            var editName by rememberSaveable { mutableStateOf<String?>(null) }
-            SettingLink(ui("Dibujos de ejercicios","Exercise illustrations")) { illustrations=true }
-            if(illustrations) {
-                Catalog(ui("Dibujos de ejercicios","Exercise illustrations"),s.book.catalog.values.toList(),
-                    {illustrations=false},editingArt=true) { editName=it.name }
-                editName?.let { name -> IllustrationPicker(name) {editName=null} }
-            }
+            ExerciseLibrarySetting(s,db)
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text(ui("Ejercicios en orden alfabético","Alphabetical exercises"),Modifier.weight(1f))
                 Switch(l.alpha,{ value -> db.edit { it.copy(alpha=value) } })
@@ -147,8 +140,8 @@ import com.google.android.gms.common.GoogleApiAvailability
             Gap()
         } else if(panel==2) {
             Heading("Google Sheets")
-            Caption(ui("Al finalizar una sesión o guardar un pesaje, se actualizan Historial y Peso en tu hoja original. Sin conexión, los cambios quedan en cola.",
-                "Finished workouts and weigh-ins update History and Weight in the original spreadsheet. Offline changes are queued."))
+            Caption(ui("Los pesajes y ejercicios del catálogo original se sincronizan con la hoja. Los ejercicios personales y las notas se guardan en la app y en tus copias.",
+                "Weigh-ins and original exercises sync with the spreadsheet. Personal exercises and notes stay in the app and backups."))
             if(s.book.id.isBlank()) SearchInput(url,ui("Enlace de la hoja","Spreadsheet link"),link=true) { url=it }
             else SettingLink(ui("Abrir Gimnasio (mejorado)","Open Gimnasio (mejorado)")) {
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW,"https://docs.google.com/spreadsheets/d/$id/edit".toUri())) }
@@ -168,7 +161,7 @@ import com.google.android.gms.common.GoogleApiAvailability
             if(l.pending.isNotEmpty()) {
                 Heading(ui("En cola","Queued")+" ("+l.pending.size+")")
                 l.pending.forEach { change->
-                    change.session?.let { DataRow(ui.date(date(it.start))+"  "+sessionName(it.plan.title,it.rows,s.book.catalog,ui),ui.sets(it.count)) }
+                    change.session?.let { DataRow(ui.date(date(it.start))+"  "+sessionName(it.plan.title,it.rows,s.catalog,ui),ui.sets(it.count)) }
                     change.correction?.let { DataRow(ui.date(date(it.to)),ui("Corregir sesión","Edit workout")) }
                     change.weight?.let { DataRow(ui.date(date(it.at)),ui.kg(it.kg)+" kg") }
                     change.revision?.let { edit ->

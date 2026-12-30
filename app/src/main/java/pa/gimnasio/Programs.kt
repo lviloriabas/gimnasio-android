@@ -18,14 +18,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-@Composable private fun NameField(value:String,label:String,set:(String)->Unit) {
-    TextField(value,{ if(it.length<=56) set(it.replace("\n"," ")) },Modifier.fillMaxWidth(),
+@Composable internal fun NameField(value:String,label:String,limit:Int=56,set:(String)->Unit) {
+    TextField(value,{ if(it.length<=limit) set(it.replace("\n"," ")) },Modifier.fillMaxWidth(),
         label={ Text(label) },singleLine=true,shape=RoundedCornerShape(20.dp),
         colors=TextFieldDefaults.colors(focusedIndicatorColor=androidx.compose.ui.graphics.Color.Transparent,
             unfocusedIndicatorColor=androidx.compose.ui.graphics.Color.Transparent))
 }
 
-@Composable fun ProgramPicker(s:State,db:Store,close:()->Unit,create:()->Unit) {
+@Composable fun ProgramPicker(s:State,db:Store,close:()->Unit,create:(String)->Unit) {
     val ui=LocalUi.current
     val selected=s.currentPlan()
     val compact=narrowLayout
@@ -35,14 +35,18 @@ import androidx.compose.ui.unit.dp
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text(ui("Elegir entrenamiento","Choose workout"),Modifier.weight(1f).semantics { heading() },
                 style=if(compact) fonts.titleMedium else fonts.titleLarge)
-            if(compact) FilledTonalIconButton(create) {
+            if(compact) FilledTonalIconButton({create("")}) {
                 Icon(Icons.Rounded.Add,ui("Nueva rutina","New routine"))
-            } else FilledTonalButton(create,contentPadding=PaddingValues(horizontal=16.dp)) {
+            } else FilledTonalButton({create("") },contentPadding=PaddingValues(horizontal=16.dp)) {
                 Icon(Icons.Rounded.Add,null,Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(ui("Rutina","Routine"))
             }
         }
+        OutlinedButton({
+            db.edit { it.copy(draft=Workout(Plan("","",emptyMap()),0,emptyList())) }
+            close()
+        },Modifier.fillMaxWidth()) { Text(ui("Entrenamiento libre","Free workout")) }
         groups.forEach { (key,plans) ->
             val title=s.local.routineName(key,ui)
             val editing=rename==key
@@ -51,7 +55,11 @@ import androidx.compose.ui.unit.dp
                 NameField(value,ui("Nombre de la rutina","Routine name")) { value=it }
                 val duplicate=groups.keys.any { it!=key && s.local.routineName(it,ui).equals(value.trim(),true) }
                 if(duplicate) Caption(ui("Elige otro nombre","Choose a different name"))
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+                FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+                    TextButton({create(key)}) {
+                        Text(if(s.local.programs.any { it.name==key }) ui("Editar días","Edit days")
+                            else ui("Crear copia","Make a copy"))
+                    }
                     TextButton({rename=null}) { Text(ui("Cancelar","Cancel")) }
                     Button({db.configure { it.copy(names=it.names+(key to value.trim())) };rename=null},
                         enabled=value.isNotBlank() && !duplicate) { Text(ui("Guardar","Save")) }
@@ -131,23 +139,32 @@ import androidx.compose.ui.unit.dp
 fun Plan.focus()=if(day.startsWith("Día ") && day.contains("("))
     day.substringAfter("(").removeSuffix(")").replaceFirstChar { it.uppercase() } else ""
 
-@Composable fun ProgramEditor(s:State,db:Store,close:()->Unit) {
+@Composable fun ProgramEditor(s:State,db:Store,source:String,close:()->Unit) {
     val ui=LocalUi.current
-    var json by rememberSaveable { mutableStateOf(codec.encodeToString(Program(days=listOf(Plan("","",emptyMap()))))) }
+    val existing=s.local.programs.find { it.name==source }
+    val initial=remember(source) {
+        val days=s.plans().filter { it.routine==source }.map { it.copy(day=it.title) }
+        when {
+            existing!=null -> existing.copy(name=s.local.routineName(existing.name,ui))
+            days.isNotEmpty() -> Program(s.local.routineName(source,ui)+ui(" (copia)"," (copy)"),days)
+            else -> Program(days=listOf(Plan("","",emptyMap())))
+        }
+    }
+    var json by rememberSaveable(source) { mutableStateOf(codec.encodeToString(initial)) }
     val program=remember(json) { codec.decodeFromString<Program>(json) }
     var adding by rememberSaveable { mutableIntStateOf(-1) }
     var discard by rememberSaveable { mutableStateOf(false) }
     fun update(p:Program) { json=codec.encodeToString(p) }
     fun change(index:Int,day:Plan) { update(program.copy(days=program.days.mapIndexed { i,d -> if(i==index) day else d })) }
     val name=program.name.trim()
-    val duplicate=s.plans().any { it.routine.equals(name,true) || s.local.routineName(it.routine,ui).equals(name,true) }
+    val duplicate=s.plans().any { it.routine!=existing?.name && (it.routine.equals(name,true) || s.local.routineName(it.routine,ui).equals(name,true)) }
     val ready=Program(name,program.days.map { it.copy(day=it.day.trim(),routine=name) })
     val repeated=ready.days.distinctBy { it.day.lowercase() }.size!=ready.days.size
-    fun leave() { if(program.name.isEmpty() && program.days==listOf(Plan("","",emptyMap()))) close() else discard=true }
+    fun leave() { if(program==initial) close() else discard=true }
     BackHandler { leave() }
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp).imePadding()) {
         Row(verticalAlignment=Alignment.CenterVertically) {
-            Text(ui("Nueva rutina","New routine"),Modifier.weight(1f),style=fonts.headlineSmall,fontWeight=FontWeight.Bold)
+            Text(if(existing==null) ui("Nueva rutina","New routine") else ui("Editar rutina","Edit routine"),Modifier.weight(1f),style=fonts.headlineSmall,fontWeight=FontWeight.Bold)
             IconButton({leave()}) { Icon(Icons.Rounded.Close,ui("Cancelar","Cancel")) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -164,7 +181,7 @@ fun Plan.focus()=if(day.startsWith("Día ") && day.contains("("))
                     }
                 }
                 d.goals.forEach { (key,n) ->
-                    val max=s.book.catalog.getValue(key).maxSets
+                    val max=s.catalog.getValue(key).maxSets
                     Column {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             ExerciseThumbnail(key,editable=true)
@@ -188,15 +205,19 @@ fun Plan.focus()=if(day.startsWith("Día ") && day.contains("("))
             Caption(ui("Pon nombre a cada entrenamiento y añade al menos un ejercicio.","Name each workout and add at least one exercise."))
             Gap()
         }
-        Action(ui("Guardar rutina","Save routine"),!duplicate && ready.valid(s.book)) {
-            db.configure { it.copy(programs=it.programs+ready,selectedPlan=ready.days.first().key()) }
+        Action(ui("Guardar rutina","Save routine"),!duplicate && ready.valid(s.visible)) {
+            db.configure { l ->
+                val programs=if(existing==null) l.programs+ready else l.programs.map { if(it.name==source) ready else it }
+                val names=if(existing==null) l.names else l.names-source
+                l.copy(programs=programs,names=names,selectedPlan=ready.days.first().key())
+            }
             close()
         }
         Gap()
     }
     if(adding in program.days.indices) {
         val day=program.days[adding]
-        Catalog(ui("Añadir ejercicio","Add exercise"),s.book.catalog.values.filter { it.name !in day.goals },{adding=-1}) {
+        ExerciseChooser(s,db,day.goals.keys,{adding=-1}) {
             change(adding,day.copy(goals=day.goals+(it.name to minOf(3,it.maxSets))))
             adding=-1
         }

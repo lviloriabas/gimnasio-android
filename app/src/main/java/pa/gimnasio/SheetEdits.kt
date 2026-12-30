@@ -48,7 +48,7 @@ internal fun State.checkSessionResult(remote:Book) {
         change.correction?.let { listOf(it.from,it.to) } ?: change.session?.let { listOf(it.start) }.orEmpty()
     }.toSet()
     if(touched.isEmpty()) return
-    val expected=history.groupBy { it.start }
+    val expected=book.history.withSessionChanges(local.pending).groupBy { it.start }
     val found=remote.history.groupBy { it.start }
     guard(touched.all { found[it].orEmpty().sameSession(expected[it].orEmpty()) },SESSION_CONFLICT)
 }

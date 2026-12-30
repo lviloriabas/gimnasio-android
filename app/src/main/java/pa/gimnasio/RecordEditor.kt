@@ -97,7 +97,7 @@ import java.time.YearMonth
     val rows=remember(content) { codec.decodeFromString<List<Entry>>(content) }
     val start=original.first().start
     val title=s.logs[start]?.plan ?: s.book.sessionTitles[start]
-    val name=sessionName(title,original,s.book.catalog,ui)
+    val name=sessionName(title,original,s.catalog,ui)
     var picking by rememberSaveable { mutableStateOf(false) }
     var editIndex by rememberSaveable { mutableIntStateOf(-1) }
     var slot by rememberSaveable { mutableIntStateOf(0) }
@@ -131,7 +131,7 @@ import java.time.YearMonth
                     Column(Modifier.padding(horizontal=16.dp,vertical=10.dp)) {
                         Row(Modifier.fillMaxWidth().heightIn(min=46.dp),verticalAlignment=Alignment.CenterVertically) {
                             Heading(row.name,Modifier.weight(1f))
-                            if(row.sets.size<(s.book.catalog[row.name]?.maxSets ?: 8)) row.addSlot()?.let { n ->
+                            if(row.sets.size<(s.catalog[row.name]?.maxSets ?: 8)) row.addSlot()?.let { n ->
                                 IconButton({open(i,n)}) { Icon(Icons.Rounded.Add,ui("Añadir serie","Add set"),tint=colors.primary) }
                             }
                         }
@@ -169,7 +169,7 @@ import java.time.YearMonth
     if(editIndex in rows.indices) {
         val row=rows[editIndex]
         val prior=row.sets.getOrNull(row.slotNumbers().indexOf(slot))
-        val ex=s.book.catalog[row.name]
+        val ex=s.catalog[row.name]
         fun set(kg:Double?,count:Int?) {
             val next=rows.toMutableList()
             val corrected=row.correctSet(slot,kg,count)
@@ -217,7 +217,7 @@ import java.time.YearMonth
                 val session=item.session
                 Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Heading(if(session!=null) sessionName(item.log?.plan,session.before,s.book.catalog,ui)
+                        Heading(if(session!=null) sessionName(item.log?.plan,session.before,s.catalog,ui)
                             else ui.kg(requireNotNull(item.weight).kg)+" kg")
                         Caption(ui.date(item.day))
                         if(session!=null) Caption(ui("Versión anterior","Previous version"))

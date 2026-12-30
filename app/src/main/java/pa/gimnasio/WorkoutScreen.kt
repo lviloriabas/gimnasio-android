@@ -31,7 +31,7 @@ import kotlinx.coroutines.*
     val last=w.last
     LaunchedEffect(first) { if(first!=null) while(true) { tick=now();delay(1000) } }
     val row=w.rows.find { r->r.sets.any { it.at==last } }
-    val rest=if(row==null || !s.local.timer) 0L else (s.book.catalog[row.name]?.rest?:0)-(tick-last)/1000
+    val rest=if(row==null || !s.local.timer) 0L else (s.catalog[row.name]?.rest?:0)-(tick-last)/1000
     val fraction by animateFloatAsState(w.progress,label="Progress")
     val time=elapsed(if(first==null) 0 else ((if(w.progress>=1f) last else tick)-first)/1000)
     val percent=(w.progress*100).toInt().toString()+"%"
@@ -59,7 +59,7 @@ import kotlinx.coroutines.*
         }
     }
 }
-@Composable fun Training(s:State,db:Store,create:()->Unit) {
+@Composable fun Training(s:State,db:Store,create:(String)->Unit) {
     val ui=LocalUi.current
     val b=s.visible
     val compact=narrowLayout
@@ -72,6 +72,7 @@ import kotlinx.coroutines.*
     var name by rememberSaveable { mutableStateOf<String?>(null) }
     val rows=w?.rows ?: p.goals.map { Entry(it.key,0,emptyList(),it.value) }
     var adding by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(w!=null) { if(w!=null && rows.isEmpty()) adding=true }
     var pendingOnly by rememberSaveable(w!=null) { mutableStateOf(false) }
     val doneCount=rows.count { it.sets.size>=it.target }
     val filter=w!=null && pendingOnly && doneCount in 1 until rows.size
@@ -86,7 +87,7 @@ import kotlinx.coroutines.*
             local.copy(draft=if(extra==null) active else active.include(extra))
         }
     }
-    if(adding) Catalog(ui("Añadir ejercicio","Add exercise"),b.catalog.values.filter { ex-> rows.none { it.name==ex.name } },{adding=false}) {
+    if(adding) ExerciseChooser(s,db,rows.map { it.name }.toSet(),{adding=false}) {
         start(it)
         adding=false
         name=it.name
@@ -107,7 +108,7 @@ import kotlinx.coroutines.*
                             Icon(Icons.Rounded.ExpandMore,null,Modifier.size(20.dp))
                         } else Text(ui("En curso","In progress"),color=colors.primary,style=fonts.labelLarge)
                         Gap(4)
-                        Text(p.title,style=if(w==null) fonts.headlineMedium else fonts.titleLarge,fontWeight=FontWeight.Bold)
+                        Text(p.title.ifBlank { ui("Entrenamiento libre","Free workout") },style=if(w==null) fonts.headlineMedium else fonts.titleLarge,fontWeight=FontWeight.Bold)
                         if(p.focus().isNotEmpty() && w==null) Text(ui.name(p.focus()),style=fonts.bodyMedium)
                         Gap(10)
                         if(w==null) {
@@ -115,7 +116,7 @@ import kotlinx.coroutines.*
                                 Text(ui.exercises(rows.size),style=fonts.labelLarge)
                                 Text(ui.sets(rows.sumOf { it.target }),style=fonts.bodyMedium)
                             }
-                        } else Text("$doneCount"+ui(" de "," of ")+ui.exercises(rows.size),style=fonts.bodyMedium)
+                        } else if(rows.isNotEmpty()) Text("$doneCount"+ui(" de "," of ")+ui.exercises(rows.size),style=fonts.bodyMedium)
                     }
                     Anatomy(muscles,Modifier.fillMaxWidth(if(w==null) .43f else .30f).aspectRatio(1f))
                 }
@@ -188,14 +189,14 @@ import kotlinx.coroutines.*
             ui("Se quitará $key con sus series solo de esta sesión.","Remove $key and its sets from this workout only."),
             ui("Quitar","Remove"),{remove=null}) { db.edit { it.copy(draft=it.draft?.without(key)) } }
     }
-    if(choose) ProgramPicker(s,db,{choose=false},{choose=false;create()})
+    if(choose) ProgramPicker(s,db,{choose=false},{choose=false;create(it)})
     rows.find { it.name==name }?.let { r ->
         Sheet({name=null}) {
             val ex=b.catalog.getValue(r.name)
             val last=b.history.lastOrNull { it.name==r.name }
             val remote=last==null || last in s.book.history
             if(w!=null) {
-                SetEditor(r,ex,last,remote,s.local.timer,w.first ?: opened,{ name=null;remove=r.name }) { index,set ->
+                SetEditor(r,ex,last,remote,s.local.exerciseNotes[r.name],s.local.timer,w.first ?: opened,{ name=null;remove=r.name }) { index,set ->
                     val lift=set?.copy(openedAt=opened.takeIf { it in 1..set.at } ?: set.at)
                     val edited=w.edit(r.name,index,lift)
                     val changed=if(edited.count==0) edited.copy(start=0) else edited
@@ -209,6 +210,7 @@ import kotlinx.coroutines.*
                     Caption(ui.sets(r.target))
                     Caption(ex.low.toString()+"–"+ex.high+" reps")
                 }
+                s.local.exerciseNotes[ex.name]?.let { Caption(it) }
                 MovementAndMuscles(ex)
                 Heading(ui.name(ex.group))
                 val other=ex.muscles.filterKeys { it!=ex.group }.keys
@@ -244,7 +246,7 @@ import kotlinx.coroutines.*
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun SetEditor(row:Entry,ex:Exercise,last:Entry?,remote:Boolean,timer:Boolean,started:Long,remove:()->Unit,save:(Int,Lift?)->Unit) {
+@Composable fun SetEditor(row:Entry,ex:Exercise,last:Entry?,remote:Boolean,note:String?,timer:Boolean,started:Long,remove:()->Unit,save:(Int,Lift?)->Unit) {
     val ui=LocalUi.current
     var edit by rememberSaveable(row.sets) { mutableStateOf<Int?>(null) }
     var deleteSet by remember { mutableStateOf(false) }
@@ -262,6 +264,7 @@ import kotlinx.coroutines.*
         IconButton(remove) { Icon(Icons.Rounded.DeleteOutline,ui("Quitar ejercicio","Remove exercise")) }
         IconButton({info=!info}) { Icon(Icons.Rounded.Info,ui("Detalles del ejercicio","Exercise details")) }
     }
+    if(!note.isNullOrBlank()) Caption(note)
     val current=(index+1).coerceAtMost(ex.maxSets)
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         Text(ui("Serie ","Set ")+current+ui(" de "," of ")+maxOf(row.target,current),style=fonts.labelLarge,color=colors.primary)

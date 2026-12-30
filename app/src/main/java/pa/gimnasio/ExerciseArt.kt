@@ -119,7 +119,15 @@ private val LocalArt=compositionLocalOf<ArtState?> { null }
     if(picking) IllustrationPicker(name) { picking=false }
 }
 
-@Composable internal fun PrepareIllustration(name:String) {
+@Composable internal fun DraftIllustration(name:String,selection:String?,choose:(String?)->Unit) {
+    val source=LocalArt.current ?: return
+    val key=artKey(name)
+    val choices=if(selection==null) source.choices-key else source.choices+(key to selection)
+    val draft=remember(source,name,selection) { ArtState(source.library,choices,source.known) { _,id -> choose(id) } }
+    CompositionLocalProvider(LocalArt provides draft) { PrepareIllustration(name) }
+}
+
+@Composable private fun PrepareIllustration(name:String) {
     val ui=LocalUi.current
     val art=LocalArt.current ?: return
     val key=remember(name) { artKey(name) }
@@ -128,7 +136,7 @@ private val LocalArt=compositionLocalOf<ArtState?> { null }
     var picking by rememberSaveable(name) { mutableStateOf(false) }
     val action=when {
         drawing==null -> ui("Elegir dibujo","Choose illustration")
-        key in art.choices -> ui("Dibujo guardado","Saved illustration")
+        key in art.choices -> ui("Dibujo elegido","Selected illustration")
         else -> ui("Dibujo sugerido","Suggested illustration")
     }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable { picking=true }
@@ -138,8 +146,7 @@ private val LocalArt=compositionLocalOf<ArtState?> { null }
         else Icon(Icons.Rounded.AddPhotoAlternate,null,Modifier.size(36.dp),tint=colors.primary)
         Column(Modifier.weight(1f)) {
             Heading(action)
-            Caption(known ?: ui("Añade el ejercicio en la hoja y sincroniza para usarlo.",
-                "Add the exercise to the spreadsheet and sync to use it."))
+            if(known!=null) Caption(known)
         }
         Icon(Icons.Rounded.Edit,ui("Cambiar dibujo","Change illustration"),Modifier.size(20.dp),tint=colors.primary)
     }

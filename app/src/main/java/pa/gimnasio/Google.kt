@@ -48,6 +48,15 @@ class Google(private val token:String, val id:String) {
             }.also { guard(it.size==ranges.size) }
     }
 
+    fun reviewWeights(day:java.time.LocalDate):List<Weight> =
+        read("Peso!A2:B1000").single().mapNotNull { row ->
+            val stamp=fromSerial(row.num(0) ?: return@mapNotNull null)
+            if(date(stamp)!=day) return@mapNotNull null
+            val kg=row.num(1)
+            guard(kg!=null && kg>0)
+            Weight(stamp,requireNotNull(kg))
+        }
+
     fun pull():Book {
         val meta=call("$base?fields=properties(timeZone),sheets(properties(sheetId,title,gridProperties))")
         guard(meta["properties"]?.jsonObject?.get("timeZone")?.jsonPrimitive?.content=="America/Bogota")
@@ -69,9 +78,11 @@ class Google(private val token:String, val id:String) {
         })
     }
 
+    private fun metadata(key:Int):JsonObject?=try { call("$base/developerMetadata/$key") }
+        catch(e:HttpIssue) { if(e.status==404) null else throw e }
+
     private fun receipt(c:Change, tab:String, sheet:Int, count:Int):Destination? {
-        val m=try { call("$base/developerMetadata/"+markerId(c.id)) }
-            catch(e:HttpIssue) { if(e.status==404) return null else throw e }
+        val m=metadata(markerId(c.id)) ?: return null
         guard(m["metadataValue"]?.jsonPrimitive?.content==c.id && m["metadataKey"]?.jsonPrimitive?.content=="pa.gimnasio")
         val pos=m.getValue("location").jsonObject.getValue("dimensionRange").jsonObject
         guard(pos.getValue("sheetId").jsonPrimitive.int==sheet)
@@ -83,6 +94,18 @@ class Google(private val token:String, val id:String) {
         val sheet=if(w==null) 547900608 else 1400248448
         val n=w?.rows?.size ?: 1
         val previous=receipt(c,tab,sheet,n)
+        // A later queued edit may have replaced a value whose receipt already exists.
+        // The worker verifies the final values of each affected day after the batch.
+        if(previous!=null && w==null) return
+        val edit=c.revision
+        if(edit!=null) {
+            val pos=weightRevisionRow(read("Peso!A2:B1000",formula=true).single(),edit)
+            val release=edit.replacement==null && isWeightReservation(metadata(weightMarker(pos)),sheet,pos)
+            val row=read("Peso!A$pos:D$pos",formula=true).single().firstOrNull() ?: throw Conflict(SHEET_WEIGHT_CHANGED,edit.day)
+            checkWeightRow(row,edit)
+            call("$base:batchUpdate",batch(c,Destination(tab,sheet,pos,1),release).toString())
+            return
+        }
         val d=previous ?: run {
             val start=if(w==null) {
                 val pos=weightSlot(read("Peso!A2:B1000",formula=true).single(),requireNotNull(c.weight))

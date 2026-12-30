@@ -315,18 +315,73 @@ private data class Region(val key:String,val path:Path)
 }
 @Composable fun BodyWeight(s:State,db:Store) {
     val ui=LocalUi.current
-    var weighing by rememberSaveable { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
-    val weights=remember(s.weights) { s.weights.sortedBy { it.at } }
+    var weighing by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    val selection=remember(editing) { editing?.let { codec.decodeFromString<WeightRevision>(it) } }
+    val ordered=remember(s.weights) { s.weights.indices.sortedBy { s.weights[it].at } }
+    val weights=remember(s.weights) { ordered.map { s.weights[it] } }
     val recent=weights.lastOrNull()
     val today=historyToday()
-    val done=weights.any { date(it.at)==today }
-    if(weighing) Sheet({weighing=false}) {
-        Heading(ui("Peso de hoy","Today’s weight"))
-        NumberPad(recent?.kg?.fmt().orEmpty(),submit=ui("Guardar","Save")) { value,_ ->
-            db.logWeight(value)
-            weighing=false
-            scope.launch { syncWeights(db) }
+    val todays=remember(s.weights,today) { ordered.lastOrNull { date(s.weights[it].at)==today } }
+    fun edit(position:Int) { editing=codec.encodeToString(s.weights.selectWeight(position)) }
+    if(weighing || selection!=null) {
+        val original=selection?.let { it.before[it.index] }
+        val pad=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+        var deleting by rememberSaveable { mutableStateOf(false) }
+        var stale by rememberSaveable { mutableStateOf(false) }
+        fun close() { editing=null;weighing=false }
+        fun save(value:Double?) {
+            if(original!=null && value?.fmt()==original.fmt()) { close(); return }
+            if(db.saveWeight(value,selection)) {
+                close()
+                scope.launch { syncWeights(db) }
+            } else stale=true
+        }
+        if(stale) {
+            Sheet({close()}) {
+                Heading(ui("Revisar pesaje","Review weigh-in"))
+                Text(ui.status(WEIGHT_CHANGED))
+                Action(ui("Cerrar","Close")) { close() }
+            }
+        } else if(deleting && selection!=null) {
+            Sheet({deleting=false}) {
+                Heading(ui("¿Eliminar pesaje?","Delete weigh-in?"))
+                DataRow(ui.date(selection.day),ui.kg(selection.before[selection.index])+" kg")
+                if(selection.before.size>1) Caption(ui("Registro ${selection.index+1} de ${selection.before.size}",
+                    "Entry ${selection.index+1} of ${selection.before.size}"))
+                val pending=s.local.pending.lastOrNull { it.weightDay==selection.day }
+                if(pending?.weight!=null && !pending.attempted)
+                    Caption(ui("Este pesaje no se enviará a la hoja.","This weigh-in won’t be sent to the spreadsheet."))
+                else Caption(ui("También se eliminará de la hoja al sincronizar.","It will also be removed from your spreadsheet on sync."))
+                if(s.local.health && selection.day.toEpochDay() in s.local.reviseHealthWeight(selection).healthDeletes)
+                    Caption(ui("También se eliminará de Health Connect.","It will also be removed from Health Connect."))
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    TextButton({deleting=false},Modifier.weight(1f).heightIn(min=50.dp)) { Text(ui("Cancelar","Cancel")) }
+                    Button({save(null)},Modifier.weight(1f).heightIn(min=50.dp),
+                        colors=ButtonDefaults.buttonColors(containerColor=colors.error,contentColor=colors.onError)) {
+                        Text(ui("Eliminar","Delete"))
+                    }
+                }
+            }
+        } else {
+            Sheet({close()}) {
+                if(selection==null) Heading(ui("Peso de hoy","Today’s weight"))
+                else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Heading(ui("Editar pesaje","Edit weigh-in"))
+                        Caption(ui.date(selection.day))
+                        if(selection.before.size>1) Caption(ui("Registro ${selection.index+1} de ${selection.before.size}",
+                            "Entry ${selection.index+1} of ${selection.before.size}"))
+                    }
+                    IconButton({deleting=true}) {
+                        Icon(Icons.Rounded.Delete,ui("Eliminar pesaje","Delete weigh-in"),tint=colors.error)
+                    }
+                }
+                pad.SaveableStateProvider("weight") {
+                    NumberPad((original ?: recent?.kg)?.fmt().orEmpty(),submit=ui("Guardar","Save")) { value,_ -> save(value) }
+                }
+            }
         }
     }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp)) {
@@ -338,7 +393,7 @@ private data class Region(val key:String,val path:Path)
                     Caption(ui.date(d))
                 }
                 Gap()
-                val avg=weights.averageWeek(d)!!
+                val avg=weights.averageWeek(d) ?: recent.kg
                 val prev=weights.averageWeek(d.minusDays(7))
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     Stat(ui("Media de 7 días","7-day average"),ui.kg(avg)+" kg",Modifier.weight(1f))
@@ -347,27 +402,35 @@ private data class Region(val key:String,val path:Path)
                 }
                 Gap(18)
             }
-            if(!done) Action(ui("Registrar peso","Log weight")) { weighing=true }
-            else Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.CheckCircle,null,tint=colors.primary)
-                Text(ui("Pesaje de hoy guardado","Today’s weight saved"),color=colors.primary)
+            if(todays==null) Action(ui("Registrar peso","Log weight")) { weighing=true }
+            else FilledTonalButton({edit(todays)},Modifier.fillMaxWidth().heightIn(min=52.dp)) {
+                Icon(Icons.Rounded.Edit,null,Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(ui("Editar peso de hoy","Edit today’s weight"))
             }
             if(weights.size>1) {
                 Gap(16)
                 Trend(ui("Últimos ${weights.size.coerceAtMost(30)} pesajes","Last ${weights.size.coerceAtMost(30)} weigh-ins"),
                     weights.takeLast(30).map { Sample(date(it.at),it.kg) },showLatest=false)
             }
-            if(s.local.healthQueue.isNotEmpty()) TextButton({scope.launch { syncWeights(db) }}) {
+            if(s.local.health && s.local.healthPending>0) TextButton({scope.launch { syncWeights(db) }}) {
                 Text(ui("Reintentar envío a Health Connect","Retry Health Connect"))
             }
             Gap(20)
-            Heading(ui("Registro de peso","Weight history"))
+            if(weights.isEmpty()) Caption(ui("Aún no hay pesajes.","No weigh-ins yet."))
+            else Heading(ui("Registro de peso","Weight history"))
         }
-        items(weights.asReversed()) { weight->
-            Row(Modifier.fillMaxWidth().padding(vertical=13.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-                Caption(ui.date(date(weight.at)));Text(ui.kg(weight.kg)+" kg")
+        items(ordered.size) { i ->
+            val position=ordered[ordered.lastIndex-i]
+            val weight=s.weights[position]
+            Row(Modifier.fillMaxWidth().clickable(onClickLabel=ui("Editar pesaje","Edit weigh-in")) { edit(position) }
+                .heightIn(min=54.dp).padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+                Caption(ui.date(date(weight.at)),Modifier.weight(1f))
+                Text(ui.kg(weight.kg)+" kg",style=fonts.bodyLarge.copy(fontFeatureSettings="tnum"),fontWeight=FontWeight.Medium)
+                Icon(Icons.Rounded.Edit,null,Modifier.size(18.dp),tint=colors.onSurfaceVariant)
             }
-            HorizontalDivider(color=colors.outlineVariant)
+            HorizontalDivider(color=colors.outlineVariant.copy(alpha=.5f))
         }
     }
 }

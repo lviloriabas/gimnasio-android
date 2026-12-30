@@ -61,6 +61,10 @@ import com.google.android.gms.common.GoogleApiAvailability
     var mail by rememberSaveable { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
     var restore by remember { mutableStateOf(false) }
+    val weightReview=s.weightReview?.takeIf { review ->
+        l.email.isNotBlank() && l.status==SHEET_WEIGHT_CHANGED && s.reviewWeight(review.day,review.remote)==review
+    }
+    var reviewing by remember(weightReview) { mutableStateOf(false) }
     var tips by remember { mutableStateOf(false) }
     val failure="No se pudo autorizar. Comprueba Google Play, la conexión y el cliente OAuth de Android."
     val resolution=rememberLauncherForActivityResult(StartIntentSenderForResult()) { answer ->
@@ -154,13 +158,21 @@ import com.google.android.gms.common.GoogleApiAvailability
             }
             Text(if(l.email.isBlank()) ui("Guardado local","Saved locally") else l.email)
             if(l.synced>0) DataRow(ui("Última sincronización","Last sync"),ui.date(date(l.synced))+"  "+clock(l.synced))
-            if(l.status.isNotBlank()) Text(ui.status(l.status),color=colors.primary)
+            if(weightReview!=null) {
+                DataRow(ui.date(weightReview.day),ui("Pesajes distintos","Weigh-ins differ"))
+                SettingLink(ui("Comparar pesajes","Compare weigh-ins")) { reviewing=true }
+            } else if(l.status.isNotBlank()) Text(ui.status(l.status),color=colors.primary)
             if(l.email.isNotBlank()) Action(ui("Sincronizar ahora","Sync now")) { db.message("Esperando conexión");db.enqueue(manual=true) }
             if(l.pending.isNotEmpty()) {
                 Heading(ui("En cola","Queued")+" ("+l.pending.size+")")
                 l.pending.forEach { change->
                     change.session?.let { DataRow(ui.date(date(it.start))+"  "+sessionName(it.plan.title,it.rows,s.book.catalog,ui),ui.sets(it.count)) }
                     change.weight?.let { DataRow(ui.date(date(it.at)),ui.kg(it.kg)+" kg") }
+                    change.revision?.let { edit ->
+                        DataRow(ui.date(edit.day),if(edit.replacement==null)
+                            ui("Eliminar ","Delete ")+ui.kg(edit.before[edit.index])+" kg"
+                            else ui("Corregir a ","Update to ")+ui.kg(edit.replacement)+" kg")
+                    }
                 }
             }
             if(l.email.isBlank()) {
@@ -206,7 +218,22 @@ import com.google.android.gms.common.GoogleApiAvailability
         }
         Gap()
     }
-    if(confirm) Confirm(ui("Conectar la hoja","Connect spreadsheet"),ui("Google solicitará acceso a tus hojas de cálculo. ${stringResource(R.string.app_name)} usará el archivo seleccionado y enviará ","Google will request access to your spreadsheets. ${stringResource(R.string.app_name)} will use the selected file and send ")+l.pending.size+ui(" registros pendientes."," pending entries."),ui("Continuar","Continue"),{confirm=false}) {
+    if(reviewing && weightReview!=null) Sheet({reviewing=false}) {
+        Heading(ui("Revisar pesajes","Review weigh-ins"))
+        Text(ui.date(weightReview.day),style=fonts.titleLarge)
+        fun readings(entries:List<Weight>)=entries.joinToString("\n") { ui.kg(it.kg)+" kg" }
+            .ifEmpty { ui("Sin pesaje","No weigh-in") }
+        DataRow(ui("En el teléfono","On this phone"),readings(weightReview.device))
+        DataRow(ui("En la hoja","In the spreadsheet"),readings(weightReview.remote))
+        Caption(ui("Se sustituirán los pesajes de esta fecha en el teléfono y se descartarán sus cambios pendientes.",
+            "This replaces this date’s weigh-ins on your phone and discards their pending changes."))
+        Action(ui("Usar datos de la hoja","Use spreadsheet values")) {
+            reviewing=false
+            db.acceptSheet(weightReview)
+        }
+        TextButton({reviewing=false},Modifier.fillMaxWidth()) { Text(ui("Cancelar","Cancel")) }
+    }
+    if(confirm) Confirm(ui("Conectar la hoja","Connect spreadsheet"),ui("Google solicitará acceso a tus hojas de cálculo. ${stringResource(R.string.app_name)} usará el archivo seleccionado y enviará ","Google will request access to your spreadsheets. ${stringResource(R.string.app_name)} will use the selected file and send ")+l.pending.size+ui(" cambios pendientes."," pending changes."),ui("Continuar","Continue"),{confirm=false}) {
         if(GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(ctx)!=0) db.message("Se necesita Google Play Services para conectar. Puedes seguir entrenando sin conexión.")
         else runCatching {
             picker.launch(AccountManager.newChooseAccountIntent(null,null,arrayOf("com.google"),null,null,null,null))

@@ -33,12 +33,14 @@ fun Archive.checked():Archive {
     pending.forEach { change ->
         require(change.id.matches(Regex("[a-zA-Z0-9_-]{1,120}")))
         change.weight?.let { require(it.at>0 && it.kg in 1.0..600.0) }
+        change.revision?.let { require(it.valid()) }
         change.session?.let { w ->
             require(w.start>0 && w.rows.all { it.name.isNotBlank() && it.target in 1..8 })
             require(w.rows.distinctBy { it.name }.size==w.rows.size)
         }
         change.parts().forEach { blocks(it) }
     }
+    book.weights.withWeightChanges(pending)
     draft?.let { w ->
         require(w.rows.distinctBy { it.name }.size==w.rows.size)
         require(w.rows.all { it.name in book.catalog && it.sets.size<=8 && it.target in 1..8 && it.sets.all { lift->lift.kg in 0.0..2000.0 && lift.reps in 1.0..999.0 && lift.reps%1==0.0 } })
@@ -47,6 +49,8 @@ fun Archive.checked():Archive {
         require(p.exerciseArt.all { (name,id) -> name.isNotBlank() && (id==NO_ART || id.matches(Regex("[a-z0-9][a-z0-9-]{0,99}"))) })
         require(p.manualVisits.all { java.time.LocalDate.ofEpochDay(it).year in 1..9999 })
         require(p.accent in 0..5 && p.healthQueue.all { it.at>0 && it.kg in 1.0..600.0 })
+        require(p.healthOwned.all { (key,weight) -> weight.at>0 && weight.kg in 1.0..600.0 && date(weight.at).toEpochDay()==key })
+        require(p.healthDeletes.all { it in p.healthOwned })
         require(p.theme in 0..2 && p.frequency in 1..DAILY && p.programs.all { it.valid(book) })
         require(p.programs.distinctBy { it.name.lowercase() }.size==p.programs.size && p.programs.none { x->book.plans.any { it.routine==x.name } })
     }
@@ -59,7 +63,8 @@ fun Archive.restored(previous:Local=Local(),connected:Boolean=false):State {
     return State(book,prefs.copy(
         pending=pending,draft=draft,frequency=frequency?.takeIf { it in 1..DAILY } ?: previous.frequency,
         email=if(connected) previous.email else "",drive=connected && previous.drive,
-        health=false,backupDue=false,status="",backed=0,synced=0),logs)
+        health=false,healthOwned=emptyMap(),healthDeletes=emptySet(),
+        backupDue=false,status="",backed=0,synced=0),logs)
 }
 
 // Limit untrusted input before decoding. Never import connected accounts or permissions.

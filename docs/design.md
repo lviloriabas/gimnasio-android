@@ -24,13 +24,23 @@ Esta comparación cualitativa de aplicaciones populares usa documentación y cap
 
 La aplicación emplea [Material 3 y criterios de Material 3 Expressive](https://developer.android.com/develop/ui/compose/designsystems/material3), con colores dinámicos opcionales, superficies tonales, jerarquía tipográfica, formas que responden al toque y transiciones. La referencia de tamaño táctil es [48 dp de Android](https://developer.android.com/guide/topics/ui/accessibility/apps). El dibujo usa 159 trazados vectoriales adaptados de [react-native-body-highlighter](https://github.com/HichamELBSI/react-native-body-highlighter), con licencia MIT incluida. Los deltoides laterales se aproximan con ambas vistas del hombro. La participación muscular se basa en la pestaña Ejercicios. Es una representación orientativa.
 
+## Correcciones y próximos pasos
+
+| Prioridad | Caso | Decisión |
+| --- | --- | --- |
+| Implementado | Corregir un error de teclado o una medición duplicada | Acceso directo al peso de hoy, edición por fila y confirmación de borrado. Las estadísticas reflejan los datos locales aunque el envío siga pendiente. |
+| Implementado | Dos dispositivos difieren sobre una fecha | Comparar los valores y permitir que el usuario conserve la hoja para ese día. La cola del resto de fechas sigue intacta. |
+| Alta | Recuperar un borrado accidental | Ofrecer **Deshacer** antes del envío, con el mismo plazo para la hoja y Health Connect. Requiere coordinar ambos envíos y sobrevivir al cierre de la app. |
+| Alta | Añadir un pesaje olvidado o cambiar de fecha | Incorporar un selector de fecha al editor. Antes hace falta resolver los huecos entre filas, la secuencia de fechas de la plantilla y la identidad diaria en Health Connect. |
+| Media | Corregir una serie después de finalizar | Editar desde el historial con una vista de los valores anteriores. Hay que conservar las horas originales, el vínculo con la fila y el cálculo de progreso y rachas. |
+
 ## Peso corporal y Health Connect
 
 Se usa [Health Connect para Android](https://developer.android.com/health-and-fitness/health-connect/get-started), integrado en Android 14 y posteriores. En Android 9 a 13 se requiere un proveedor compatible instalado. Depende de la disponibilidad en el dispositivo. La [versión estable del cliente](https://developer.android.com/jetpack/androidx/releases/health-connect) empleada es 1.1.0.
 
-La opción comienza apagada. Solo solicita WRITE_WEIGHT para los nuevos pesajes introducidos a mano. Se envía un [WeightRecord](https://developer.android.com/reference/kotlin/androidx/health/connect/client/records/WeightRecord) con masa, instante y zona. Se usa [identificador de cliente y versión](https://developer.android.com/health-and-fitness/health-connect/write-data) para que un reintento de la misma medición no genere otra. Este mecanismo no deduplica mediciones procedentes de otras aplicaciones. No se importan registros de básculas, no se leen datos de Health Connect ni se vuelca allí la historia de Sheets.
+La opción comienza apagada. Solo solicita WRITE_WEIGHT para gestionar los pesajes introducidos a mano. Se envía un [WeightRecord](https://developer.android.com/reference/kotlin/androidx/health/connect/client/records/WeightRecord) con masa, instante y zona. Se usa [identificador de cliente y versión](https://developer.android.com/health-and-fitness/health-connect/write-data) para que un reintento de la misma medición no genere otra. Este mecanismo no deduplica mediciones procedentes de otras aplicaciones. No se importan registros de básculas, no se leen datos de Health Connect ni se vuelca allí la historia de Sheets.
 
-La cola sanitaria se gestiona aparte. Una denegación, una revocación o un proveedor no disponible no bloquean SQLite, la exportación de la hoja ni Sheets. Desactivar la opción cancela sus pendientes locales. Los datos ya enviados se gestionan en Health Connect. Una distribución pública en Play requeriría las declaraciones de uso de datos de salud y la política de privacidad correspondiente.
+La cola sanitaria se gestiona aparte. Una denegación, una revocación o un proveedor no disponible no bloquean SQLite, la exportación de la hoja ni Sheets. Desactivar la opción cancela sus pendientes locales. Desde la versión 0.4.5, se guarda el identificador diario de los pesajes manuales cuyo envío se confirmó en este dispositivo. Las correcciones conservan la hora y el borrado se dirige solo al identificador conocido. Las mediciones importadas, las fechas ambiguas y los envíos de versiones anteriores requieren revisión directa en Health Connect. Una restauración no autoriza borrados en otro teléfono. Una distribución pública en Play requeriría las declaraciones de uso de datos de salud y la política de privacidad correspondiente.
 
 ## Reglas para extender la interfaz
 
@@ -76,6 +86,7 @@ La [tipografía de Material 3 en Compose](https://developer.android.com/develop/
 - **Volumen** suma el producto del peso por las repeticiones de cada serie de trabajo. La curva por ejercicio omite sesiones con cargas incompletas. El **1RM estimado** usa la mayor estimación de Epley, calculada como peso por el factor (1 + repeticiones / 30). Ambas métricas se ocultan para movimientos asistidos.
 - **Semana** muestra los días con registros y las series de trabajo. El volumen semanal suma solo series con peso conocido y sin asistencia. La fecha de cada sesión toma la zona horaria de la hoja. Una asistencia manual suma a la racha pero deja estas métricas intactas.
 - **Músculos** conserva la semana seleccionada y estima series equivalentes con la contribución de cada grupo que figura en el catálogo. El grupo más trabajado de esa semana fija la longitud de referencia para las barras.
+- **Peso** permite tocar toda la fila para corregir el registro. El lápiz indica que es editable. La papelera queda en el editor, separada del teclado, con confirmación por fecha y peso. Se evita el gesto de deslizar para eliminar porque facilita borrar un valor al recorrer una lista larga.
 - **Peso** compara la media de los pesajes disponibles en los siete días que terminan en la última medición con los siete anteriores. Se omiten los días sin mediciones.
 
 ## Qué se mide

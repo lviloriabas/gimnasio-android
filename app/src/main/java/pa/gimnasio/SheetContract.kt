@@ -3,7 +3,7 @@ package pa.gimnasio
 import kotlinx.serialization.json.*
 import kotlin.math.abs
 
-class Conflict(message:String):Exception(message)
+class Conflict(message:String,val weightDay:java.time.LocalDate?=null):Exception(message)
 fun guard(ok:Boolean, msg:String="La estructura de la hoja cambió. Revisa el archivo antes de sincronizar.") {
     if(!ok) throw Conflict(msg)
 }
@@ -12,10 +12,25 @@ data class Destination(val tab:String,val sheet:Int,val first:Int,val count:Int)
 fun weightSlot(rows:Grid,weight:Weight):Int {
     guard(weight.kg.isFinite() && weight.kg in 1.0..600.0)
     val day=serial(weight.at).toInt()
-    guard(rows.none { it.num(0)?.toInt()==day },"Ya hay un pesaje para esa fecha en Sheets. Revisa el registro.")
+    if(rows.any { it.num(0)?.toInt()==day }) throw Conflict(SHEET_WEIGHT_CHANGED,date(weight.at))
     val position=rows.indexOfLast { it.str(0)!="" || it.str(1)!="" }
     guard(position<0 || (rows[position].num(0)?:Double.MAX_VALUE)<day,"Hay pesajes posteriores o incompletos en Sheets.")
     return (position+3).also { guard(it<=1000,"La pestaña Peso está llena.") }
+}
+
+// The sheet stores dates without the time captured by the phone.
+internal fun weightRevisionRow(rows:Grid,edit:WeightRevision):Int {
+    guard(edit.valid())
+    val day=serial(edit.at).toInt()
+    val matches=rows.withIndex().filter { it.value.num(0)?.toInt()==day }
+    if(matches.map { it.value.num(1) }!=edit.before) throw Conflict(SHEET_WEIGHT_CHANGED,edit.day)
+    return (matches[edit.index].index+2).also { guard(it in 2..1000) }
+}
+
+internal fun checkWeightRow(row:JsonArray,edit:WeightRevision) {
+    if(row.num(0)?.toInt()!=serial(edit.at).toInt() || row.num(1)!=edit.before[edit.index])
+        throw Conflict(SHEET_WEIGHT_CHANGED,edit.day)
+    guard(row.str(2).startsWith("=") && row.str(3).startsWith("="))
 }
 
 // BH is the template's own readiness flag, including eight continuation rows.
@@ -71,6 +86,12 @@ private fun audit(w:Workout,r:Entry)=buildJsonObject {
 // Only the entry lanes may be populated. Null clears a suggestion in a consumed slot.
 fun blocks(change:Change):List<Map<Int,List<Any?>>> {
     change.weight?.let { return listOf(mapOf(0 to listOf(serial(it.at).toInt(),it.kg))) }
+    change.revision?.let { edit ->
+        guard(edit.valid())
+        // Clear only the two inputs. In particular, never shift or delete a sheet row.
+        return if(edit.replacement==null) listOf(mapOf(0 to listOf(null,null)))
+            else listOf(mapOf(1 to listOf(edit.replacement)))
+    }
     val w=requireNotNull(change.session)
     guard(w.rows.size in 1..9)
     return w.rows.map { row ->
@@ -97,10 +118,26 @@ fun verified(change:Change,rows:Grid):Boolean = blocks(change).withIndex().all {
 }
 
 fun markerId(id:String)=1+(id.hashCode() and 0x3fffffff)
-fun batch(change:Change,d:Destination)=buildJsonObject {
+internal fun weightMarker(row:Int)=1100010000+row
+
+internal fun isWeightReservation(marker:JsonObject?,sheet:Int,row:Int):Boolean {
+    if(marker==null) return false
+    val pos=marker["location"]?.jsonObject?.get("dimensionRange")?.jsonObject
+    guard(marker["metadataId"]?.jsonPrimitive?.int==weightMarker(row) &&
+        marker["metadataKey"]?.jsonPrimitive?.content=="pa.gimnasio" &&
+        pos?.get("sheetId")?.jsonPrimitive?.int==sheet &&
+        pos["dimension"]?.jsonPrimitive?.content=="ROWS" &&
+        pos["startIndex"]?.jsonPrimitive?.int==row-1 && pos["endIndex"]?.jsonPrimitive?.int==row,
+        SHEET_WEIGHT_CHANGED)
+    return true
+}
+
+fun batch(change:Change,d:Destination,releaseReservation:Boolean=false)=buildJsonObject {
     putJsonArray("requests") {
         // Unique metadata IDs reject replay after a timeout, including competing phones.
-        for(id in listOf(markerId(change.id), 1100000000+(if(change.weight!=null) 10000 else 0)+d.first)) {
+        val rowMarker=if(change.session==null) weightMarker(d.first) else 1100000000+d.first
+        val markers=if(change.revision==null) listOf(markerId(change.id),rowMarker) else listOf(markerId(change.id))
+        for(id in markers) {
             addJsonObject { putJsonObject("createDeveloperMetadata") { putJsonObject("developerMetadata") {
                 put("metadataId",id); put("metadataKey","pa.gimnasio"); put("metadataValue",change.id)
                 put("visibility","DOCUMENT")
@@ -109,6 +146,20 @@ fun batch(change:Change,d:Destination)=buildJsonObject {
                     put("startIndex",d.first-1); put("endIndex",d.first)
                 } }
             } } }
+        }
+        if(releaseReservation && change.revision!=null && change.revision.replacement==null) {
+            // Release only our row reservation so the last slot can be used again.
+            addJsonObject { putJsonObject("deleteDeveloperMetadata") {
+                putJsonObject("dataFilter") { putJsonObject("developerMetadataLookup") {
+                    put("metadataId",rowMarker)
+                    put("metadataKey","pa.gimnasio")
+                    put("locationMatchingStrategy","EXACT_LOCATION")
+                    putJsonObject("metadataLocation") { putJsonObject("dimensionRange") {
+                        put("sheetId",d.sheet);put("dimension","ROWS")
+                        put("startIndex",d.first-1);put("endIndex",d.first)
+                    } }
+                } }
+            } }
         }
         fun write(i:Int,col:Int,values:List<Any?>) {
             addJsonObject { putJsonObject("updateCells") {

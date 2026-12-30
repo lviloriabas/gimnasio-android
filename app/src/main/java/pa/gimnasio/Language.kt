@@ -173,6 +173,8 @@ fun Ui.status(message:String):String {
     return messages[message] ?: messages.entries.fold(message) { text,(es,en) -> text.replace(es,en) }
 }
 private val messages=mapOf(
+    WEIGHT_CHANGED to "This weigh-in has changed. Review it and try again.",
+    SHEET_WEIGHT_CHANGED to "The weigh-in changed in your spreadsheet. Your change was kept for review.",
     "Faltan registros en Sheets. Se conservó la copia local. Revisa la hoja." to "Sheets is missing entries. Your local copy was kept. Check the spreadsheet.",
     "Hoja de cálculo guardada con historial y pesajes." to "Spreadsheet saved with history and weigh-ins.",
     "No se pudo guardar la hoja de cálculo. Revisa el espacio y el destino." to "Could not save the spreadsheet. Check storage and destination.",

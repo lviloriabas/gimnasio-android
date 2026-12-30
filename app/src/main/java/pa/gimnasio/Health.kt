@@ -23,6 +23,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 
 import android.os.Bundle
@@ -39,28 +41,52 @@ import androidx.health.connect.client.units.Mass
 import java.time.Instant
 
 private val writeWeight=HealthPermission.getWritePermission(WeightRecord::class)
+private val healthSync=Mutex()
+private fun weightClientId(day:Long)="gimnasio-peso-"+java.time.LocalDate.ofEpochDay(day)
+
 fun Weight.record():WeightRecord {
     val instant=Instant.ofEpochMilli(at)
     return WeightRecord(time=instant,zoneOffset=zone.rules.getOffset(instant),weight=Mass.kilograms(kg),
-        metadata=Metadata.manualEntry(clientRecordId="gimnasio-peso-"+date(at),clientRecordVersion=at))
+        metadata=Metadata.manualEntry(clientRecordId=weightClientId(date(at).toEpochDay()),clientRecordVersion=maxOf(at,now())))
 }
 
-// Only new, manually entered body weights are eligible. Never copy imported Sheets data.
+// Serialize Health Connect writes, keeping the original timestamp when correcting a value.
 suspend fun syncWeights(db:Store)=withContext(Dispatchers.IO) {
-    val local=db.state.value.local
-    if(!local.health || local.healthQueue.isEmpty()) return@withContext
-    try {
-        val client=HealthConnectClient.getOrCreate(db.context)
-        if(writeWeight !in client.permissionController.getGrantedPermissions()) {
-            db.edit { it.copy(health=false) }
-            return@withContext
+    healthSync.withLock {
+        val local=db.state.value.local
+        if(!local.health || local.healthPending==0) return@withLock
+        try {
+            val client=HealthConnectClient.getOrCreate(db.context)
+            if(writeWeight !in client.permissionController.getGrantedPermissions()) {
+                db.edit { it.copy(health=false) }
+                return@withLock
+            }
+            for(day in local.healthDeletes) {
+                val live=db.state.value.local
+                if(!live.health || day !in live.healthDeletes || day !in live.healthOwned) continue
+                try {
+                    client.deleteRecords(WeightRecord::class,emptyList(),listOf(weightClientId(day)))
+                } catch(e:CancellationException) { throw e }
+                catch(e:Exception) { continue } // Keep this deletion pending without blocking later measurements.
+                db.edit { it.copy(healthDeletes=it.healthDeletes-day,healthOwned=it.healthOwned-day) }
+            }
+            val fresh=db.state.value.local
+            if(!fresh.health || fresh.healthQueue.isEmpty()) return@withLock
+            val sent=fresh.healthQueue
+            client.insertRecords(sent.map { it.record() })
+            db.update { state ->
+                val l=state.local
+                if(!l.health) return@update state
+                val owned=sent.associateBy { date(it.at).toEpochDay() }
+                // A user may remove the weigh-in while insertRecords is in progress.
+                val removed=owned.keys-state.weights.map { date(it.at).toEpochDay() }.toSet()
+                state.copy(local=l.copy(healthQueue=l.healthQueue-sent.toSet(),
+                    healthOwned=l.healthOwned+owned,healthDeletes=l.healthDeletes+removed))
+            }
+        } catch(e:CancellationException) { throw e }
+        catch(e:Exception) {
+            // The independent queue is retried on launch or from Peso.
         }
-        if(!db.state.value.local.health) return@withContext
-        client.insertRecords(local.healthQueue.map { it.record() })
-        db.edit { it.copy(healthQueue=it.healthQueue-local.healthQueue.toSet()) }
-    } catch(e:CancellationException) { throw e }
-    catch(e:Exception) {
-        // The durable, separate queue is retried on next launch or from Peso.
     }
 }
 
@@ -78,11 +104,11 @@ suspend fun syncWeights(db:Store)=withContext(Dispatchers.IO) {
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Health Connect")
-            Caption(ui("Enviar los nuevos pesajes","Send new weigh-ins"))
+            Caption(ui("Sincronizar mis pesajes manuales","Sync my manual weigh-ins"))
         }
         Switch(s.local.health,{enabled->
             notice=""
-            if(!enabled) db.edit { it.copy(health=false,healthQueue=emptyList()) }
+            if(!enabled) db.edit { it.copy(health=false,healthQueue=emptyList(),healthDeletes=emptySet()) }
             else runCatching {
                 when(HealthConnectClient.getSdkStatus(ctx)) {
                     HealthConnectClient.SDK_AVAILABLE -> request.launch(setOf(writeWeight))
@@ -93,7 +119,7 @@ suspend fun syncWeights(db:Store)=withContext(Dispatchers.IO) {
         })
     }
     if(notice.isNotEmpty()) Caption(notice)
-    if(s.local.healthQueue.isNotEmpty()) Caption(ui("Pesajes pendientes de permiso o conexión, ","Weigh-ins waiting for permission or a connection, ")+s.local.healthQueue.size)
+    if(s.local.healthPending>0) DataRow(ui("Cambios pendientes","Pending changes"),s.local.healthPending.toString())
 }
 
 class PrivacyActivity:ComponentActivity() {
@@ -110,7 +136,8 @@ class PrivacyActivity:ComponentActivity() {
                         Text(ui("Privacidad del peso","Weight privacy"),style=fonts.headlineMedium)
                         Text(ui("Con tu permiso, ${stringResource(R.string.app_name)} escribe en Health Connect los nuevos pesajes manuales, con fecha y hora. No lee datos de salud ni comparte las cargas de los ejercicios.","With your permission, ${stringResource(R.string.app_name)} writes new manual weigh-ins with their date and time to Health Connect. It does not read health data or share exercise loads."))
                         Text(ui("La app guarda tus registros en este dispositivo. Si conectas Google Sheets, los envía a tu hoja. Puedes activar por separado las copias privadas de Drive.","Your entries are saved on this device. If you connect Google Sheets, they are sent to your spreadsheet. Private Drive backups are optional."))
-                        Text(ui("Puedes desactivar los envíos en Ajustes. Desde Health Connect puedes revocar el permiso y borrar los registros ya enviados.","Turn off uploads in Settings. You can revoke access and delete uploaded records in Health Connect."))
+                        Text(ui("Al corregir o borrar un pesaje, la app actualiza solo los registros que reconoce como propios. Puedes revocar el permiso desde Health Connect.",
+                            "Edits and deletions apply only to records the app identifies as its own. Revoke access in Health Connect."))
                         Action(ui("Cerrar","Close")) { finish() }
                     }
                 }

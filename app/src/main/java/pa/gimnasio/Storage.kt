@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit
     val pending:List<Change> = emptyList(), val draft:Workout?=null,
     val email:String="", val drive:Boolean=false, val theme:Int=0, val dynamic:Boolean=true,
     val timer:Boolean=false,val health:Boolean=false,val healthQueue:List<Weight> = emptyList(),
+    val healthOwned:Map<Long,Weight> = emptyMap(),val healthDeletes:Set<Long> = emptySet(),
     val english:Boolean=false, val monthFirst:Boolean=false, val alpha:Boolean=true,
     val backupDue:Boolean=false,val status:String="", val synced:Long=0, val backed:Long=0,
     val frequency:Int=DEFAULT_FREQUENCY,
@@ -30,9 +31,10 @@ import java.util.concurrent.TimeUnit
     val progressExercise:String="",
     val exerciseArt:Map<String,String> = emptyMap()
 )
-data class State(val book:Book,val local:Local,val logs:Map<Long,SessionLog> = emptyMap()) {
+data class State(val book:Book,val local:Local,val logs:Map<Long,SessionLog> = emptyMap(),
+    val weightReview:WeightReview?=null) {
     val history by lazy { book.history+local.pending.flatMap { it.session?.rows.orEmpty() } }
-    val weights by lazy { book.weights+local.pending.mapNotNull { it.weight } }
+    val weights by lazy { book.weights.withWeightChanges(local.pending) }
     val visible by lazy { book.copy(history=history,weights=weights) }
 }
 class Store private constructor(val context:Application):SQLiteOpenHelper(context,"gimnasio.db",null,2) {
@@ -83,19 +85,26 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
     @Synchronized private fun persist(keepPrevious:Boolean,f:(State)->State) {
         val old=state.value
         val next=f(old)
+        // The first offline revision depends on the exact bundled weights. Pin the
+        // underlying book so an APK upgrade cannot swap the revision's baseline.
+        val saveBook=next.book!==old.book ||
+            (sourceStamp!="stored" && next.local.pending.any { it.revision!=null })
         val db=writableDatabase
         db.transaction {
-            if(next.book.history!==old.book.history || next.local.pending!==old.local.pending) {
+            if(next.book.history!==old.book.history ||
+                (next.local.pending!==old.local.pending &&
+                    next.local.pending.mapNotNull { it.session }!=old.local.pending.mapNotNull { it.session })) {
                 indexSets(next.history,old.history)
             }
             if(keepPrevious) write("before-import",codec.encodeToString(old.snapshot()))
             if(next.logs!==old.logs) write("logs",codec.encodeToString(next.logs))
-            if(next.book!==old.book) {
+            if(saveBook) {
                 write("book",codec.encodeToString(next.book))
                 write("progress-source","stored")
             }
             write("local",codec.encodeToString(next.local))
         }
+        if(saveBook) sourceStamp="stored"
         state.value=next
     }
     fun edit(f:(Local)->Local)=update { it.copy(local=f(it.local)) }
@@ -111,7 +120,13 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
     }
     fun hasPrevious()=readableDatabase.rawQuery("SELECT 1 FROM data WHERE k='before-import'",null).use { it.moveToFirst() }
     fun previousBackup()=read("before-import")?.let { codec.decodeFromString<Archive>(it).checked() }
-    fun message(s:String)=edit { it.copy(status=s) }
+    fun message(s:String)=update { it.copy(local=it.local.copy(status=s),weightReview=null) }
+
+    fun acceptSheet(review:WeightReview) {
+        var accepted=false
+        update { old -> old.keepSheetWeights(review).also { accepted=it!==old } }
+        if(accepted) enqueue(backup=true,manual=true)
+    }
 
     fun setVisit(day:java.time.LocalDate,marked:Boolean) {
         update { it.withVisit(day,marked,date()) }
@@ -143,15 +158,31 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
         if(manual) scheduler.enqueueUniqueWork("sync-now",ExistingWorkPolicy.KEEP,work)
         else scheduler.enqueueUniqueWork("sheets",ExistingWorkPolicy.APPEND_OR_REPLACE,work)
     }
-    fun logWeight(kg:Double) {
-        val weight=Weight(now(),kg)
+    fun saveWeight(kg:Double?,selection:WeightRevision?=null):Boolean {
+        var changed=false
         update { state ->
-            if(state.weights.any { date(it.at)==date(weight.at) }) state
-            else state.copy(local=state.local.copy(
-                pending=state.local.pending+Change(weight=weight),
-                healthQueue=if(state.local.health) state.local.healthQueue+weight else state.local.healthQueue))
+            val next=if(selection==null) state.addWeight(Weight(now(),requireNotNull(kg)))
+                else state.reviseWeight(selection.copy(replacement=kg))
+            changed=next!==state
+            next
         }
-        enqueue()
+        if(changed) enqueue()
+        return changed
+    }
+
+    // Claim under the same transaction as UI changes, before sending anything.
+    fun claimWeight(change:Change,account:String):Boolean {
+        var claimed=false
+        edit { local ->
+            val i=local.pending.indexOfFirst { it.id==change.id }
+            if(local.email!=account || i<0) local else {
+                claimed=true
+                if(local.pending[i].attempted) local else local.copy(pending=local.pending.toMutableList().apply {
+                    set(i,change.copy(attempted=true))
+                })
+            }
+        }
+        return claimed
     }
     fun connect(email:String,id:String,drive:Boolean) {
         update { s ->
@@ -182,6 +213,7 @@ class Sync(context:Context,params:WorkerParameters):CoroutineWorker(context,para
             return if(retry) Result.retry() else Result.success()
         }
         var backup=false
+        var reviewApi:Google?=null
         try {
             store.message("Sincronizando con Google")
             val auth=Identity.getAuthorizationClient(applicationContext)
@@ -197,27 +229,32 @@ class Sync(context:Context,params:WorkerParameters):CoroutineWorker(context,para
                 return@withContext Result.success()
             }
             var remote=api.pull()
-            guard(remote.history.size>=start.book.history.size && remote.weights.size>=start.book.weights.size,
-                "Faltan registros en Sheets. Se conservó la copia local. Revisa la hoja.")
+            reviewApi=api
+            start.checkPull(remote)
             guard((start.local.programs.flatMap { it.days }.flatMap { it.goals.keys } +
                 start.local.draft?.rows.orEmpty().map { it.name }).all { it in remote.catalog },
                 "Hay ejercicios que ya no existen en Sheets.")
             val sent=mutableSetOf<String>()
             for(c in start.local.pending) {
                 if(!active()) return@withContext Result.success()
+                if(c.session==null && !store.claimWeight(c,account)) return@withContext Result.success()
                 for(part in c.parts()) api.publish(part,remote)
                 sent.add(c.id)
             }
             if(sent.isNotEmpty()) {
                 val prior=remote
                 remote=api.pull()
-                guard(remote.history.size>=prior.history.size && remote.weights.size>=prior.weights.size)
+                start.copy(book=prior).checkPull(remote)
+                start.checkWeightResult(remote)
             }
             if(active()) store.update { s ->
                 guard(s.local.email==account)
                 s.copy(book=remote,local=s.local.copy(
                     backupDue=s.local.drive && (s.local.backupDue || sent.isNotEmpty() || inputData.getBoolean("backup",false)),
-                    pending=s.local.pending.filterNot { it.id in sent },synced=now(),status=""))
+                    pending=s.local.pending.filterNot { it.id in sent },synced=now(),status="")).also { next ->
+                    // Edits queued during the upload must still apply to the new snapshot.
+                    guard(runCatching { next.weights }.isSuccess,SHEET_WEIGHT_CHANGED)
+                }
             }
             if(start.local.drive && active() && store.state.value.local.backupDue) {
                 backup=true
@@ -231,7 +268,20 @@ class Sync(context:Context,params:WorkerParameters):CoroutineWorker(context,para
             if(e.statusCode in setOf(7,8,14,15)) issue("No se pudo verificar el envío. Se reintentará.",true)
             else issue("Vuelve a autorizar la cuenta en Ajustes.")
         }
-        catch(e:Conflict) { issue(e.message.orEmpty()) }
+        catch(e:Conflict) {
+            val day=e.weightDay
+            val api=reviewApi
+            if(day!=null && api!=null && active()) {
+                val rows=try { api.reviewWeights(day) }
+                    catch(cancel:CancellationException) { throw cancel }
+                    catch(failure:Exception) { return@withContext issue(SHEET_WEIGHT_CHANGED,failure is IOException) }
+                if(active()) store.update { s ->
+                    if(s.local.email!=account) s else s.copy(local=s.local.copy(status=SHEET_WEIGHT_CHANGED),
+                        weightReview=s.reviewWeight(day,rows))
+                }
+                Result.success()
+            } else issue(e.message.orEmpty())
+        }
         catch(e:HttpIssue) {
             val prefix=if(backup) "Sheets actualizado. Drive" else "Sheets"
             when(e.status) {

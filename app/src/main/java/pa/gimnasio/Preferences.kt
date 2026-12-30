@@ -133,10 +133,12 @@ fun accentScheme(index:Int,dark:Boolean):ColorScheme {
             Heading(ui("Revisar copia","Review backup"))
             if(file.created>0) Caption(ui.date(date(file.created))+", "+clock(file.created))
             val entries=file.book.history.size+file.pending.sumOf { it.session?.rows?.size ?: 0 }
-            val weights=file.book.weights.size+file.pending.count { it.weight!=null }
+            val weights=file.book.weights.withWeightChanges(file.pending).size
             Text("$entries "+if(entries==1) ui("registro de ejercicio","exercise entry") else ui("registros de ejercicio","exercise entries"))
             Text("$weights "+if(weights==1) ui("pesaje","weigh-in") else ui("pesajes","weigh-ins"))
             if(file.pending.isNotEmpty()) Text("${file.pending.size} "+if(file.pending.size==1) ui("pendiente","queued") else ui("pendientes","queued"))
+            val removals=file.pending.count { it.revision!=null && it.revision.replacement==null }
+            if(removals>0) DataRow(ui("Pesajes por eliminar","Weigh-ins to delete"),removals.toString())
             Caption(if(safe) ui("Se reemplazarán los datos locales. Conservaremos una copia anterior. Vuelve a conectar Google y autoriza Salud por separado.",
                 "Local data will be replaced. One previous copy will be kept. Reconnect Google and enable health permissions separately.")
                 else ui("Finaliza la sesión, sincroniza los pendientes y desconecta Google antes de importar.",

@@ -100,8 +100,9 @@ internal fun planTitle(day:String) = if(!day.startsWith("Día ")) day else day.s
         return copy(start=first,rows=rows.filter { it.sets.isNotEmpty() }.sortedBy { it.sets.first().at }.map { it.copy(start=first) })
     }
 }
-@Serializable data class Change(val id:String=UUID.randomUUID().toString(),val session:Workout?=null,val weight:Weight?=null) {
-    init { require((session == null) != (weight == null)) }
+@Serializable data class Change(val id:String=UUID.randomUUID().toString(),val session:Workout?=null,val weight:Weight?=null,
+    val revision:WeightRevision?=null,val attempted:Boolean=false) {
+    init { require(listOfNotNull(session,weight,revision).size==1) }
     // Keep a single workout locally. Each Sheets template block has its own stable receipt.
     fun parts():List<Change> {
         if(session==null || session.rows.size<=9) return listOf(this)

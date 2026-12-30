@@ -167,7 +167,7 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
     }
 }
 
-@Composable private fun WeekLabels() {
+@Composable internal fun WeekLabels() {
     val ui=LocalUi.current
     Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
         for(label in ui("LMXJVSD","MTWTFSS")) {

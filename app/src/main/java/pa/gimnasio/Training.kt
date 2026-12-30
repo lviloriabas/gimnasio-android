@@ -101,8 +101,12 @@ internal fun planTitle(day:String) = if(!day.startsWith("Día ")) day else day.s
     }
 }
 @Serializable data class Change(val id:String=UUID.randomUUID().toString(),val session:Workout?=null,val weight:Weight?=null,
-    val revision:WeightRevision?=null,val attempted:Boolean=false) {
-    init { require(listOfNotNull(session,weight,revision).size==1) }
+    val revision:WeightRevision?=null,val attempted:Boolean=false,val correction:SessionRevision?=null,
+    val beside:List<Double> = emptyList()) {
+    init {
+        require(listOfNotNull(session,weight,revision,correction).size==1)
+        require(beside.isEmpty() || weight!=null && beside.size<999 && beside.all { it>0 && it.isFinite() })
+    }
     // Keep a single workout locally. Each Sheets template block has its own stable receipt.
     fun parts():List<Change> {
         if(session==null || session.rows.size<=9) return listOf(this)
@@ -129,6 +133,16 @@ typealias Grid = List<JsonArray>
 fun JsonArray.str(i:Int) = getOrNull(i)?.jsonPrimitive?.contentOrNull.orEmpty()
 fun JsonArray.num(i:Int) = decimal(str(i))
 fun JsonObject.grid(key:String):Grid = getValue(key).jsonArray.map { it.jsonArray }
+internal fun parsedEntry(row:JsonArray,t:JsonArray?):Entry? {
+    val start=row.num(1)?.let(::fromSerial) ?: return null
+    val sets=(0..7).mapNotNull { j ->
+        val reps=row.num(4+2*j)?.takeIf { it>0 } ?: return@mapNotNull null
+        Lift(row.num(3+2*j)?:0.0,reps,t?.num(j)?.takeIf { it>25000 }?.let(::fromSerial)?:0,t?.str(j+8).orEmpty(),row.num(3+2*j)==null)
+    }
+    if(sets.isEmpty() || row.str(0).isBlank()) return null
+    return Entry(row.str(0),start,sets,sets.size,(3..18).map { row.num(it) })
+}
+
 fun parseBook(json:JsonObject):Book {
     val plan=json.grid("plan")
     val ex=json.grid("ex")
@@ -157,25 +171,21 @@ fun parseBook(json:JsonObject):Book {
     val times=json.grid("b")
     val titles=mutableMapOf<Long,String>()
     val entries=json.grid("a").mapIndexedNotNull { index,row ->
-        val start=row.num(1)?.let(::fromSerial) ?: return@mapIndexedNotNull null
         val t=times.getOrNull(index)
-        val sets=(0..7).mapNotNull { j ->
-            val reps=row.num(4+2*j)?.takeIf { it>0 } ?: return@mapNotNull null
-            Lift(row.num(3+2*j)?:0.0,reps,t?.num(j)?.takeIf { it>25000 }?.let(::fromSerial)?:0,t?.str(j+8).orEmpty(),row.num(3+2*j)==null)
-        }
-        if(sets.isEmpty() || row.str(0).isBlank()) return@mapIndexedNotNull null
+        val entry=parsedEntry(row,t) ?: return@mapIndexedNotNull null
+        val start=entry.start
         capturedTitle(t?.str(16),row.str(0),start)?.let { title ->
             // Additional exercises may have no plan. Conflicting names are ambiguous.
             val previous=titles[start]
             titles[start]=if(previous==null || previous==title) title else ""
         }
-        Entry(row.str(0),start,sets,sets.size,(3..18).map { row.num(it) })
+        entry
     }
     val weights=json.grid("weight").mapNotNull { r ->
         val day=r.num(0) ?: return@mapNotNull null
         Weight(fromSerial(day),r.num(1) ?: return@mapNotNull null)
     }
-    return Book(json.getValue("id").jsonPrimitive.content,plan[1].str(1),plans,catalog,entries,weights,
+    return Book(json.getValue("id").jsonPrimitive.content,plan[1].str(1),plans,catalog,entries.sortedBy { it.start },weights,
         json.getValue("tips").jsonArray.map { it.jsonPrimitive.content }.filter(String::isNotBlank),
         titles.filterValues(String::isNotBlank))
 }

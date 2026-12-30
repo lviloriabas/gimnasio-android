@@ -67,7 +67,7 @@ private data class Region(val key:String,val path:Path)
     }
 }
 
-@Composable fun History(s:State,db:Store) {
+@Composable fun History(s:State,db:Store,edit:(HistorySession)->Unit) {
     val ui=LocalUi.current
     var query by rememberSaveable { mutableStateOf("") }
     val all=remember(s.history,s.logs,s.book.sessionTitles,s.local.pending) { s.workoutHistory() }
@@ -115,7 +115,7 @@ private data class Region(val key:String,val path:Path)
                 Gap(8)
             }
             items(list,key={if(selected==null) it.start else "date-${it.start}"}) { session ->
-                HistoryCard(session,s.book.catalog,query,matches,selected!=null || session.start==all.values.first().first().start)
+                HistoryCard(session,s.book.catalog,query,matches,selected!=null || session.start==all.values.first().first().start) { edit(session) }
                 Gap(8)
             }
         }
@@ -156,7 +156,7 @@ private data class Region(val key:String,val path:Path)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun HistoryCard(session:HistorySession,catalog:Map<String,Exercise>,query:String,matches:Set<String>?,latest:Boolean) {
+@Composable private fun HistoryCard(session:HistorySession,catalog:Map<String,Exercise>,query:String,matches:Set<String>?,latest:Boolean,edit:()->Unit) {
     val ui=LocalUi.current
     val alpha=LocalAlpha.current
     var expanded by rememberSaveable(query,latest) { mutableStateOf(latest || query.isNotBlank()) }
@@ -175,6 +175,9 @@ private data class Region(val key:String,val path:Path)
                         session.duration?.let { Caption(elapsed(it)) }
                     }
                     if(!expanded && query.isNotBlank()) Caption(shown.joinToString("\n") { it.name })
+                }
+                if(expanded) IconButton(edit) {
+                    Icon(Icons.Rounded.Edit,ui("Editar sesión","Edit workout"),Modifier.size(20.dp),tint=colors.onSurfaceVariant)
                 }
                 Icon(if(expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     ui("Detalles de sesión","Workout details"))
@@ -313,7 +316,7 @@ private data class Region(val key:String,val path:Path)
         picker=false
     }
 }
-@Composable fun BodyWeight(s:State,db:Store) {
+@Composable fun BodyWeight(s:State,db:Store,openTrash:()->Unit) {
     val ui=LocalUi.current
     val scope=rememberCoroutineScope()
     var weighing by rememberSaveable { mutableStateOf(false) }
@@ -325,6 +328,27 @@ private data class Region(val key:String,val path:Path)
     val today=historyToday()
     val todays=remember(s.weights,today) { ordered.lastOrNull { date(s.weights[it].at)==today } }
     fun edit(position:Int) { editing=codec.encodeToString(s.weights.selectWeight(position)) }
+    var calendar by rememberSaveable { mutableStateOf(false) }
+    var weighDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
+    var multiple by rememberSaveable { mutableStateOf(false) }
+    val chosen=LocalDate.ofEpochDay(weighDay)
+    if(calendar) RecordCalendar(today,{calendar=false},remember(weights) { weights.map { date(it.at) }.toSet() }) { day ->
+        calendar=false
+        weighDay=day.toEpochDay()
+        val found=ordered.filter { date(s.weights[it].at)==day }
+        when(found.size) {
+            0 -> weighing=true
+            1 -> edit(found.single())
+            else -> multiple=true
+        }
+    }
+    if(multiple) Sheet({multiple=false}) {
+        Heading(ui.date(chosen))
+        ordered.filter { date(s.weights[it].at)==chosen }.forEachIndexed { i,pos ->
+            DataRow(ui("Registro ${i+1}","Entry ${i+1}"),ui.kg(s.weights[pos].kg)+" kg",
+                Modifier.clickable { multiple=false;edit(pos) }.padding(vertical=14.dp))
+        }
+    }
     if(weighing || selection!=null) {
         val original=selection?.let { it.before[it.index] }
         val pad=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
@@ -333,7 +357,8 @@ private data class Region(val key:String,val path:Path)
         fun close() { editing=null;weighing=false }
         fun save(value:Double?) {
             if(original!=null && value?.fmt()==original.fmt()) { close(); return }
-            if(db.saveWeight(value,selection)) {
+            if(selection==null && chosen>date()) { stale=true;return }
+            if(db.saveWeight(value,selection,chosen)) {
                 close()
                 scope.launch { syncWeights(db) }
             } else stale=true
@@ -366,7 +391,7 @@ private data class Region(val key:String,val path:Path)
             }
         } else {
             Sheet({close()}) {
-                if(selection==null) Heading(ui("Peso de hoy","Today’s weight"))
+                if(selection==null) Heading(if(chosen==today) ui("Peso de hoy","Today’s weight") else ui.date(chosen))
                 else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Heading(ui("Editar pesaje","Edit weigh-in"))
@@ -402,11 +427,18 @@ private data class Region(val key:String,val path:Path)
                 }
                 Gap(18)
             }
-            if(todays==null) Action(ui("Registrar peso","Log weight")) { weighing=true }
-            else FilledTonalButton({edit(todays)},Modifier.fillMaxWidth().heightIn(min=52.dp)) {
-                Icon(Icons.Rounded.Edit,null,Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(ui("Editar peso de hoy","Edit today’s weight"))
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                if(todays==null) Button({weighDay=today.toEpochDay();weighing=true},Modifier.weight(1f).heightIn(min=54.dp)) {
+                    Text(ui("Registrar peso","Log weight"),style=fonts.titleMedium)
+                } else FilledTonalButton({edit(todays)},Modifier.weight(1f).heightIn(min=54.dp)) {
+                    Icon(Icons.Rounded.Edit,null,Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(ui("Editar peso de hoy","Edit today’s weight"))
+                }
+                FilledTonalIconButton({calendar=true},Modifier.size(54.dp)) {
+                    Icon(Icons.Rounded.CalendarMonth,ui("Elegir fecha de pesaje","Choose weigh-in date"))
+                }
             }
             if(weights.size>1) {
                 Gap(16)
@@ -417,8 +449,11 @@ private data class Region(val key:String,val path:Path)
                 Text(ui("Reintentar envío a Health Connect","Retry Health Connect"))
             }
             Gap(20)
-            if(weights.isEmpty()) Caption(ui("Aún no hay pesajes.","No weigh-ins yet."))
-            else Heading(ui("Registro de peso","Weight history"))
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                if(weights.isEmpty()) Caption(ui("Aún no hay pesajes.","No weigh-ins yet."),Modifier.weight(1f))
+                else Heading(ui("Registro de peso","Weight history"),Modifier.weight(1f))
+                if(s.local.trash.isNotEmpty()) TextButton(openTrash) { Text(ui("Papelera","Trash")) }
+            }
         }
         items(ordered.size) { i ->
             val position=ordered[ordered.lastIndex-i]

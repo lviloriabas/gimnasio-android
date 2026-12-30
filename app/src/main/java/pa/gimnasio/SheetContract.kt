@@ -10,12 +10,7 @@ fun guard(ok:Boolean, msg:String="La estructura de la hoja cambió. Revisa el ar
 data class Destination(val tab:String,val sheet:Int,val first:Int,val count:Int)
 
 fun weightSlot(rows:Grid,weight:Weight):Int {
-    guard(weight.kg.isFinite() && weight.kg in 1.0..600.0)
-    val day=serial(weight.at).toInt()
-    if(rows.any { it.num(0)?.toInt()==day }) throw Conflict(SHEET_WEIGHT_CHANGED,date(weight.at))
-    val position=rows.indexOfLast { it.str(0)!="" || it.str(1)!="" }
-    guard(position<0 || (rows[position].num(0)?:Double.MAX_VALUE)<day,"Hay pesajes posteriores o incompletos en Sheets.")
-    return (position+3).also { guard(it<=1000,"La pestaña Peso está llena.") }
+    return weightPlacement(rows,weight,emptyList()).row
 }
 
 // The sheet stores dates without the time captured by the phone.

@@ -27,12 +27,23 @@ private fun SQLiteStatement.addSet(row:Entry,source:Int,number:Int,lift:Lift) {
 // Called inside the same transaction as the source data. The usual offline finish
 // only appends the newly completed exercises.
 internal fun SQLiteDatabase.indexSets(rows:List<Entry>,old:List<Entry>?=null) {
-    val append=old!=null && rows.size>=old.size && rows.subList(0,old.size)==old
-    val first=if(append) requireNotNull(old).size else 0
-    if(!append) delete("progress_sets",null,null)
-    if(first==rows.size) return
+    // A corrected set usually touches just one source row. A date change may
+    // reorder the intervening rows. Leave both unchanged ends of the index alone.
+    val common=minOf(rows.size,old?.size ?: 0)
+    var first=0
+    while(first<common && rows[first]==old?.get(first)) first++
+    var end=rows.size
+    if(old!=null && old.size==rows.size) {
+        while(end>first && rows[end-1]==old[end-1]) end--
+    }
+    if(old==null) delete("progress_sets",null,null)
+    else if(first<old.size && (end>first || old.size>rows.size)) {
+        delete("progress_sets","source_row>=? AND source_row<?",
+            arrayOf(first.toString(),(if(old.size==rows.size) end else old.size).toString()))
+    }
+    if(first==end) return
     compileStatement("INSERT INTO progress_sets VALUES(?,?,?,?,?,?,?,?,?)").use { insert ->
-        for(i in first until rows.size) {
+        for(i in first until end) {
             val row=rows[i]
             val numbers=row.slotNumbers()
             row.sets.forEachIndexed { j,lift -> insert.addSet(row,i,numbers[j],lift) }

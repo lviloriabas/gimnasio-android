@@ -91,6 +91,8 @@ import com.google.android.gms.common.GoogleApiAvailability
                     SettingLink(ui("Sincronización","Sync")) {open(2)}
                     HorizontalDivider(color=colors.outlineVariant)
                     SettingLink(ui("Copias y archivos","Backups and files")) {open(3)}
+                    HorizontalDivider(color=colors.outlineVariant)
+                    SettingLink(ui("Papelera","Trash")) {open(4)}
                 }
             }
             Heading(ui("Entrenamiento","Workout"))
@@ -167,6 +169,7 @@ import com.google.android.gms.common.GoogleApiAvailability
                 Heading(ui("En cola","Queued")+" ("+l.pending.size+")")
                 l.pending.forEach { change->
                     change.session?.let { DataRow(ui.date(date(it.start))+"  "+sessionName(it.plan.title,it.rows,s.book.catalog,ui),ui.sets(it.count)) }
+                    change.correction?.let { DataRow(ui.date(date(it.to)),ui("Corregir sesión","Edit workout")) }
                     change.weight?.let { DataRow(ui.date(date(it.at)),ui.kg(it.kg)+" kg") }
                     change.revision?.let { edit ->
                         DataRow(ui.date(edit.day),if(edit.replacement==null)

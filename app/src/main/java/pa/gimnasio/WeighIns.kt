@@ -26,15 +26,17 @@ internal fun List<Weight>.selectWeight(position:Int):WeightRevision {
 internal val Change.weightDay get()=weight?.let { date(it.at) } ?: revision?.day
 
 internal fun List<Weight>.withWeightChanges(changes:List<Change>):List<Weight> {
-    if(changes.none { it.session==null }) return this
+    if(changes.none { it.weight!=null || it.revision!=null }) return this
     val result=toMutableList<Weight?>()
     val positionsByDay=mutableMapOf<java.time.LocalDate,MutableList<Int>>()
-    if(changes.any { it.revision!=null }) {
+    if(changes.any { it.revision!=null || it.beside.isNotEmpty() }) {
         forEachIndexed { i,w -> positionsByDay.getOrPut(date(w.at)) { mutableListOf() }.add(i) }
     }
     for(change in changes) {
         change.weight?.let { weight ->
-            positionsByDay.getOrPut(date(weight.at)) { mutableListOf() }.add(result.size)
+            val positions=positionsByDay.getOrPut(date(weight.at)) { mutableListOf() }
+            if(change.beside.isNotEmpty()) require(positions.map { result[it]?.kg }==change.beside)
+            positions.add(result.size)
             result.add(weight)
         }
         val edit=change.revision ?: continue
@@ -50,7 +52,7 @@ internal fun List<Weight>.withWeightChanges(changes:List<Change>):List<Weight> {
             positions.removeAt(edit.index)
         } else result[position]=requireNotNull(result[position]).copy(kg=value)
     }
-    return result.filterNotNull()
+    return result.filterNotNull().sortedBy { it.at }
 }
 
 internal fun State.addWeight(weight:Weight):State {

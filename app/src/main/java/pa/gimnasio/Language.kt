@@ -173,6 +173,11 @@ fun Ui.status(message:String):String {
     return messages[message] ?: messages.entries.fold(message) { text,(es,en) -> text.replace(es,en) }
 }
 private val messages=mapOf(
+    SESSION_CHANGED to "This workout changed. Review its history and try again.",
+    SESSION_CONFLICT to "This workout changed in your spreadsheet. Your correction is still queued.",
+    DATE_TAKEN to "There is already a workout at that time.",
+    FUTURE_DATE to "The recorded time would be in the future. Choose an earlier date.",
+    WEIGHT_TAKEN to "Another weigh-in already exists on this date.",
     WEIGHT_CHANGED to "This weigh-in has changed. Review it and try again.",
     SHEET_WEIGHT_CHANGED to "The weigh-in changed in your spreadsheet. Your change was kept for review.",
     "Faltan registros en Sheets. Se conservó la copia local. Revisa la hoja." to "Sheets is missing entries. Your local copy was kept. Check the spreadsheet.",

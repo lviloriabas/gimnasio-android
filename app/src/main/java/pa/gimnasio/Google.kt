@@ -88,7 +88,28 @@ class Google(private val token:String, val id:String) {
         guard(pos.getValue("sheetId").jsonPrimitive.int==sheet)
         return Destination(tab,sheet,pos.getValue("startIndex").jsonPrimitive.int+1,count)
     }
+    private fun publishCorrection(c:Change,edit:SessionRevision) {
+        if(receipt(c,"Historial",1400248448,1)!=null) return
+        val dates=read("Historial!A3:B2502").single()
+        if(edit.from!=edit.to) guard(dates.none { it.num(1)?.let(::fromSerial)==edit.to && it.str(0).isNotBlank() },SESSION_CONFLICT)
+        val numbers=dates.indices.filter { dates[it].num(1)?.let(::fromSerial)==edit.from && dates[it].str(0).isNotBlank() }
+            .map { it+3 }
+        guard(numbers.isNotEmpty(),SESSION_CONFLICT)
+        val rows=numbers.chunked(25).flatMap { group ->
+            val ranges=group.map { "Historial!A$it:BD$it" }.toTypedArray()
+            val values=read(*ranges)
+            val formulas=read(*ranges,formula=true)
+            group.mapIndexedNotNull { i,n ->
+                val row=values[i].firstOrNull() ?: throw Conflict(SESSION_CONFLICT)
+                if(parsedEntry(row,JsonArray(row.drop(36)))==null) null
+                else HistoryCellRow(n,row,formulas[i].firstOrNull() ?: throw Conflict(SESSION_CONFLICT))
+            }
+        }
+        call("$base:batchUpdate",sessionPatch(c,rows).toString())
+    }
+
     fun publish(c:Change,book:Book) {
+        c.correction?.let { publishCorrection(c,it);return }
         val w=c.session
         val tab=if(w==null) "Peso" else "Historial"
         val sheet=if(w==null) 547900608 else 1400248448
@@ -96,7 +117,7 @@ class Google(private val token:String, val id:String) {
         val previous=receipt(c,tab,sheet,n)
         // A later queued edit may have replaced a value whose receipt already exists.
         // The worker verifies the final values of each affected day after the batch.
-        if(previous!=null && w==null) return
+        if(previous!=null) return
         val edit=c.revision
         if(edit!=null) {
             val pos=weightRevisionRow(read("Peso!A2:B1000",formula=true).single(),edit)
@@ -106,13 +127,16 @@ class Google(private val token:String, val id:String) {
             call("$base:batchUpdate",batch(c,Destination(tab,sheet,pos,1),release).toString())
             return
         }
-        val d=previous ?: run {
-            val start=if(w==null) {
-                val pos=weightSlot(read("Peso!A2:B1000",formula=true).single(),requireNotNull(c.weight))
-                val free=read("Peso!A$pos:D$pos",formula=true).single().first()
-                guard(free.str(0)=="" && free.str(1)=="" && free.str(2).startsWith("=") && free.str(3).startsWith("="))
-                pos
-            } else {
+        if(w==null) {
+            val p=weightPlacement(read("Peso!A2:B1000",formula=true).single(),requireNotNull(c.weight),c.beside)
+            val pos=p.row
+            val free=read("Peso!A$pos:D$pos",formula=true).single().first()
+            guard(free.str(0)=="" && free.str(1)=="" && free.str(2).startsWith("=") && free.str(3).startsWith("="))
+            call("$base:batchUpdate",weightBatch(c,Destination(tab,sheet,pos,1),p).toString())
+            return
+        }
+        val d=run {
+            val start=run {
                 guard(w.rows.all { it.name in book.catalog },"Hay ejercicios que ya no existen en Sheets.")
                 guard(book.history.none { it.day==date(w.start) && it.name in w.rows.map(Entry::name) },
                     "Ya hay ejercicios de esta sesión en Sheets. Revisa la posible duplicación.")
@@ -124,7 +148,7 @@ class Google(private val token:String, val id:String) {
             }
             Destination(tab,sheet,start,n).also { call("$base:batchUpdate",batch(c,it).toString()) }
         }
-        val end=if(w==null) "B" else "BD"
+        val end="BD"
         val rows=read("$tab!A"+d.first+":" + end + (d.first+n-1)).single()
         guard(verified(c,rows),"El envío necesita revisión. Se conservaron los datos locales sin repetirlo.")
     }

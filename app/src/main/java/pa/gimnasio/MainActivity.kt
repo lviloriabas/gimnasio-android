@@ -208,6 +208,7 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
         1 -> ui("Ajustes","Settings")
         2 -> ui("Sincronización","Sync")
         3 -> ui("Copias y archivos","Backups and files")
+        4 -> ui("Papelera","Trash")
         else -> pages[page]
     }
     var finish by remember { mutableStateOf(false) }
@@ -215,6 +216,36 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
     val draft=s.local.draft
     val bars=remember { SnackbarHostState() }
     val scope=rememberCoroutineScope()
+    val removed=s.local.trash.firstOrNull()
+    LaunchedEffect(removed?.id) {
+        val delayLeft=s.local.undoDelay()
+        if(removed!=null && delayLeft>0) {
+            bars.currentSnackbarData?.dismiss()
+            val answer=withTimeoutOrNull(delayLeft) {
+                bars.showSnackbar(if(removed.weight!=null) ui("Pesaje eliminado","Weigh-in deleted")
+                    else ui("Sesión actualizada","Workout updated"),ui("Deshacer","Undo"),duration=SnackbarDuration.Indefinite)
+            }
+            if(answer==SnackbarResult.ActionPerformed) {
+                try { db.recover(removed.id) }
+                catch(e:Conflict) { bars.showSnackbar(ui.status(e.message.orEmpty())) }
+            }
+        }
+    }
+    var session by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedSession=session
+    if(selectedSession!=null) {
+        Box(Modifier.fillMaxSize().background(colors.surface).safeDrawingPadding(),contentAlignment=Alignment.TopCenter) {
+            Surface(Modifier.widthIn(max=650.dp),color=colors.surface,contentColor=colors.onSurface) {
+                SessionEditor(selectedSession,s,db) { saved ->
+                    session=null
+                    if(saved && db.state.value.local.undoDelay()==0L) {
+                        scope.launch { bars.showSnackbar(ui("Sesión actualizada","Workout updated")) }
+                    }
+                }
+            }
+        }
+        return
+    }
     var editing by rememberSaveable { mutableStateOf(false) }
     if(editing) {
         Box(Modifier.fillMaxSize().background(colors.surface).safeDrawingPadding(),contentAlignment=Alignment.TopCenter) {
@@ -224,7 +255,7 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
     }
     BackHandler(settings || page!=0) { back() }
     Scaffold(
-        snackbarHost={ SnackbarHost(bars) },
+        snackbarHost={ SnackbarHost(bars) { Snackbar(it,actionColor=colors.inverseOnSurface) } },
         topBar={
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start=if(settings) 6.dp else 20.dp,end=8.dp).heightIn(min=60.dp),
                 verticalAlignment=Alignment.CenterVertically) {
@@ -252,10 +283,10 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
                     savedPages.SaveableStateProvider(target) {
                         when(target) {
                             0 -> Training(s,db) { editing=true }
-                            1 -> History(s,db)
+                            1 -> History(s,db) { session=codec.encodeToString(it.rows) }
                             2 -> Progress(s,db)
-                            3 -> BodyWeight(s,db)
-                            else -> Settings(s,db,panel) { panel=it }
+                            3 -> BodyWeight(s,db) { viaSettings=false;panel=4 }
+                            else -> if(panel==4) TrashScreen(s,db,bars) else Settings(s,db,panel) { panel=it }
                         }
                     }
                 }

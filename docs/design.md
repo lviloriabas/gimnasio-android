@@ -24,15 +24,16 @@ Esta comparación cualitativa de aplicaciones populares usa documentación y cap
 
 La aplicación emplea [Material 3 y criterios de Material 3 Expressive](https://developer.android.com/develop/ui/compose/designsystems/material3), con colores dinámicos opcionales, superficies tonales, jerarquía tipográfica, formas que responden al toque y transiciones. La referencia de tamaño táctil es [48 dp de Android](https://developer.android.com/guide/topics/ui/accessibility/apps). El dibujo usa 159 trazados vectoriales adaptados de [react-native-body-highlighter](https://github.com/HichamELBSI/react-native-body-highlighter), con licencia MIT incluida. Los deltoides laterales se aproximan con ambas vistas del hombro. La participación muscular se basa en la pestaña Ejercicios. Es una representación orientativa.
 
-## Correcciones y próximos pasos
+## Correcciones y recuperación
 
-| Prioridad | Caso | Decisión |
+| Función | Cómo se usa | Protección |
 | --- | --- | --- |
-| Implementado | Corregir un error de teclado o una medición duplicada | Acceso directo al peso de hoy, edición por fila y confirmación de borrado. Las estadísticas reflejan los datos locales aunque el envío siga pendiente. |
-| Implementado | Dos dispositivos difieren sobre una fecha | Comparar los valores y permitir que el usuario conserve la hoja para ese día. La cola del resto de fechas sigue intacta. |
-| Alta | Recuperar un borrado accidental | Ofrecer **Deshacer** antes del envío, con el mismo plazo para la hoja y Health Connect. Requiere coordinar ambos envíos y sobrevivir al cierre de la app. |
-| Alta | Añadir un pesaje olvidado o cambiar de fecha | Incorporar un selector de fecha al editor. Antes hace falta resolver los huecos entre filas, la secuencia de fechas de la plantilla y la identidad diaria en Health Connect. |
-| Media | Corregir una serie después de finalizar | Editar desde el historial con una vista de los valores anteriores. Hay que conservar las horas originales, el vínculo con la fila y el cálculo de progreso y rachas. |
+| Corregir peso | Toca la fila o **Editar peso de hoy**. | Los duplicados importados se distinguen por posición y se verifica la fecha completa. |
+| Añadir un pesaje anterior | Abre el calendario de Peso. Los puntos marcan días con mediciones. | Se usa un hueco libre y se ordena el tramo necesario de A y B mediante [SortRangeRequest](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/request#sortrangerequest). Las fórmulas de C y D se mantienen en sus filas. |
+| Deshacer | Toca **Deshacer** durante los diez segundos posteriores al borrado. | La cola espera antes de enviar. Si el cambio ya salió, la recuperación se registra por separado. |
+| Recuperar | Abre **Papelera** en Ajustes o Peso. Revisa la fecha y el registro antes de restaurarlo. | La recuperación comprueba que no haya una medición nueva o una edición posterior incompatible. El vaciado es explícito. |
+| Corregir una sesión | Toca el lápiz de la sesión, edita las series y guarda el conjunto. | Los huecos entre series se conservan para respetar sus columnas. Las series nuevas carecen de hora observada. Los cambios de un mismo entrenamiento se agrupan mientras estén pendientes y sean compatibles. |
+| Corregir una fecha | Toca la fecha del editor y elige el día. | Se desplazan todas las horas por el mismo intervalo, también si las series cruzan la medianoche. Se rechaza una hora futura o que coincida con otra sesión. |
 
 ## Peso corporal y Health Connect
 

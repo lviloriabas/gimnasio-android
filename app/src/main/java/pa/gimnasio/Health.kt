@@ -54,7 +54,7 @@ fun Weight.record():WeightRecord {
 suspend fun syncWeights(db:Store)=withContext(Dispatchers.IO) {
     healthSync.withLock {
         val local=db.state.value.local
-        if(!local.health || local.healthPending==0) return@withLock
+        if(!local.health || local.healthPending==0 || local.undoDelay()>0) return@withLock
         try {
             val client=HealthConnectClient.getOrCreate(db.context)
             if(writeWeight !in client.permissionController.getGrantedPermissions()) {
@@ -87,6 +87,17 @@ suspend fun syncWeights(db:Store)=withContext(Dispatchers.IO) {
         catch(e:Exception) {
             // The independent queue is retried on launch or from Peso.
         }
+    }
+}
+
+class HealthWorker(context:android.content.Context,params:androidx.work.WorkerParameters):
+    androidx.work.CoroutineWorker(context,params) {
+    override suspend fun doWork():Result {
+        val db=Store.get(applicationContext)
+        if(db.state.value.local.undoDelay()>0) return Result.retry()
+        syncWeights(db)
+        val l=db.state.value.local
+        return if(l.health && l.healthPending>0 && runAttemptCount<3) Result.retry() else Result.success()
     }
 }
 

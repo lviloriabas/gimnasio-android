@@ -38,9 +38,11 @@ fun Archive.checked():Archive {
             require(w.start>0 && w.rows.all { it.name.isNotBlank() && it.target in 1..8 })
             require(w.rows.distinctBy { it.name }.size==w.rows.size)
         }
-        change.parts().forEach { blocks(it) }
+        val correction=change.correction
+        if(correction!=null) require(correction.valid()) else change.parts().forEach { blocks(it) }
     }
     book.weights.withWeightChanges(pending)
+    book.history.withSessionChanges(pending)
     draft?.let { w ->
         require(w.rows.distinctBy { it.name }.size==w.rows.size)
         require(w.rows.all { it.name in book.catalog && it.sets.size<=8 && it.target in 1..8 && it.sets.all { lift->lift.kg in 0.0..2000.0 && lift.reps in 1.0..999.0 && lift.reps%1==0.0 } })
@@ -51,6 +53,7 @@ fun Archive.checked():Archive {
         require(p.accent in 0..5 && p.healthQueue.all { it.at>0 && it.kg in 1.0..600.0 })
         require(p.healthOwned.all { (key,weight) -> weight.at>0 && weight.kg in 1.0..600.0 && date(weight.at).toEpochDay()==key })
         require(p.healthDeletes.all { it in p.healthOwned })
+        require(p.trash.all { it.valid() } && p.trash.distinctBy { it.id }.size==p.trash.size)
         require(p.theme in 0..2 && p.frequency in 1..DAILY && p.programs.all { it.valid(book) })
         require(p.programs.distinctBy { it.name.lowercase() }.size==p.programs.size && p.programs.none { x->book.plans.any { it.routine==x.name } })
     }
@@ -59,11 +62,12 @@ fun Archive.checked():Archive {
 
 fun Archive.restored(previous:Local=Local(),connected:Boolean=false):State {
     checked()
-    val prefs=preferences ?: previous
+    val prefs=preferences ?: previous.copy(trash=emptyList())
     return State(book,prefs.copy(
         pending=pending,draft=draft,frequency=frequency?.takeIf { it in 1..DAILY } ?: previous.frequency,
         email=if(connected) previous.email else "",drive=connected && previous.drive,
         health=false,healthOwned=emptyMap(),healthDeletes=emptySet(),
+        trash=prefs.trash.map { it.copy(healthWeight=null) },
         backupDue=false,status="",backed=0,synced=0),logs)
 }
 

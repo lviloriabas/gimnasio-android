@@ -30,10 +30,27 @@ class HistorySetTest {
         val copy=readBackup(codec.encodeToString(state.snapshot()).byteInputStream()).restored()
         val day=copy.workoutHistory().values.single().single()
         assertEquals("Torso B",day.title)
-        assertEquals("Upper B",sessionName(day.title,day.rows,book.catalog,Ui(english=true)))
+        assertEquals("Torso B",sessionName(day.title,day.rows,book.catalog,Ui(english=true)))
         assertEquals("Torso B",sessionName(day.title,day.rows.takeLast(1),book.catalog,Ui()))
         val legacy=JsonObject(codec.encodeToJsonElement(book).jsonObject-"sessionTitles")
         assertTrue(codec.decodeFromJsonElement<Book>(legacy).sessionTitles.isEmpty())
+    }
+
+    @Test fun namedDaysStayOriginalButGeneratedMuscleLabelsFollowTheInterface() {
+        val book=parseBook(template)
+        val rows=listOf(row("Lat pulldown"))
+        val en=Ui(english=true)
+        for(ui in listOf(Ui(),en)) {
+            for(day in book.plans) {
+                assertEquals(day.title,sessionName(day.title,rows,book.catalog,ui))
+            }
+            for(custom in listOf("Espalda","Pecho y espalda","Lower A","Fuerza (B)")) {
+                assertEquals(custom,sessionName(custom,rows,book.catalog,ui))
+            }
+        }
+        assertEquals("Espalda",sessionName(null,rows,book.catalog,Ui()))
+        assertEquals("Back",sessionName(null,rows,book.catalog,en))
+        assertEquals("Back and shoulders",en.name(plan.focus()))
     }
 
     @Test fun logAndPendingNamesHavePriorityOverCurrentPlan() {

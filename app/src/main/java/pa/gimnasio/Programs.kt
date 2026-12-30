@@ -112,7 +112,7 @@ import androidx.compose.ui.unit.dp
             verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
-                    Text(ui.name(plan.title),Modifier.weight(1f,fill=false),style=fonts.bodyLarge,
+                    Text(plan.title,Modifier.weight(1f,fill=false),style=fonts.bodyLarge,
                         fontWeight=if(active) FontWeight.Bold else FontWeight.Medium)
                     if(active) Icon(Icons.Rounded.CheckCircle,null,Modifier.padding(start=5.dp).size(18.dp))
                 }

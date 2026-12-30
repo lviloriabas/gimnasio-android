@@ -55,7 +55,8 @@ internal fun State.workoutHistory():Map<LocalDate,List<HistorySession>> {
 }
 
 internal fun sessionName(title:String?,rows:List<Entry>,catalog:Map<String,Exercise>,ui:Ui):String {
-    if(!title.isNullOrBlank()) return ui.name(title)
+    // Named days are user data, even when their title is also a muscle name.
+    if(!title.isNullOrBlank()) return title
     val groups=rows.asSequence().mapNotNull { catalog[it.name]?.group?.trim()?.takeIf(String::isNotEmpty) }
         .distinct().take(3).map(ui::name).toList()
     return when(groups.size) {

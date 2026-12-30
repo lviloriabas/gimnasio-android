@@ -38,7 +38,7 @@ Se utiliza una selección de [Open Exercise Art de Alex Mollard](https://github.
 
 [Decisiones de diseño, investigación y privacidad de peso](docs/design.md)
 
-En **Ajustes** puedes elegir español o inglés, seleccionar día o mes primero y desactivar el orden alfabético. La pantalla de cada ejercicio permite quitarlo de la sesión sin cambiar la rutina. **Borrar todas las series** mantiene la lista y reinicia el tiempo. El botón Cancelar permite salir sin guardar.
+En **Ajustes** puedes elegir español o inglés, seleccionar día o mes primero y desactivar el orden alfabético. Los nombres de los días de rutina se conservan en el idioma original. Las descripciones musculares y los títulos automáticos de sesiones libres siguen el idioma de la interfaz. La pantalla de cada ejercicio permite quitarlo de la sesión sin cambiar la rutina. **Borrar todas las series** mantiene la lista y reinicia el tiempo. El botón Cancelar permite salir sin guardar.
 
 ## Compilación
 

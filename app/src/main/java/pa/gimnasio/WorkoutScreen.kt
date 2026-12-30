@@ -107,7 +107,7 @@ import kotlinx.coroutines.*
                             Icon(Icons.Rounded.ExpandMore,null,Modifier.size(20.dp))
                         } else Text(ui("En curso","In progress"),color=colors.primary,style=fonts.labelLarge)
                         Gap(4)
-                        Text(ui.name(p.title),style=if(w==null) fonts.headlineMedium else fonts.titleLarge,fontWeight=FontWeight.Bold)
+                        Text(p.title,style=if(w==null) fonts.headlineMedium else fonts.titleLarge,fontWeight=FontWeight.Bold)
                         if(p.focus().isNotEmpty() && w==null) Text(ui.name(p.focus()),style=fonts.bodyMedium)
                         Gap(10)
                         if(w==null) {

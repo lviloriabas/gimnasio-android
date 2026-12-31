@@ -163,7 +163,7 @@ private data class Region(val key:String,val path:Path)
     val rows=session.rows
     val shown=remember(session,matches,alpha,ui) { ui.ordered(if(matches==null) rows else rows.filter { it.name in matches },alpha) { it.name } }
     val title=remember(session,catalog,ui) { sessionName(session.title,rows,catalog,ui) }
-    Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainer) {
+    Surface(shape=axContainer,border=androidx.compose.foundation.BorderStroke(1.dp,colors.outlineVariant),color=colors.surfaceContainer) {
         Column {
             Row(Modifier.fillMaxWidth().clickable { expanded=!expanded }.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -429,14 +429,14 @@ private data class Region(val key:String,val path:Path)
             }
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                if(todays==null) Button({weighDay=today.toEpochDay();weighing=true},Modifier.weight(1f).heightIn(min=54.dp)) {
+                if(todays==null) Button({weighDay=today.toEpochDay();weighing=true},Modifier.weight(1f).heightIn(min=54.dp),shape=axControl) {
                     Text(ui("Registrar peso","Log weight"),style=fonts.titleMedium)
-                } else FilledTonalButton({edit(todays)},Modifier.weight(1f).heightIn(min=54.dp)) {
+                } else FilledTonalButton({edit(todays)},Modifier.weight(1f).heightIn(min=54.dp),shape=axControl) {
                     Icon(Icons.Rounded.Edit,null,Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(ui("Editar peso de hoy","Edit today’s weight"))
                 }
-                FilledTonalIconButton({calendar=true},Modifier.size(54.dp)) {
+                FilledTonalIconButton({calendar=true},Modifier.size(54.dp),shape=axControl) {
                     Icon(Icons.Rounded.CalendarMonth,ui("Elegir fecha de pesaje","Choose weigh-in date"))
                 }
             }

@@ -10,11 +10,11 @@ android {
     compileSdk = 36
     buildToolsVersion = "36.0.0"
     defaultConfig {
-        applicationId = "pa.gimnasio"
+        applicationId = "pa.gimnasio.astryx"
         minSdk = 28
         targetSdk = 36
         versionCode = 17
-        versionName = "0.4.7"
+        versionName = "0.4.7-astryx"
     }
     buildFeatures { compose = true }
     buildTypes {

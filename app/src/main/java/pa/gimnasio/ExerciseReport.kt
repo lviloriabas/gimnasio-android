@@ -67,7 +67,7 @@ private fun Measure.explain(ui:Ui,assisted:Boolean)=when(this) {
             }
         }
     }
-    Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainer) {
+    Surface(shape=axContainer,border=androidx.compose.foundation.BorderStroke(1.dp,colors.outlineVariant),color=colors.surfaceContainer) {
         Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=14.dp)) {
             Heading(title)
             Gap(4)

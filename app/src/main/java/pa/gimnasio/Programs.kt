@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable internal fun NameField(value:String,label:String,limit:Int=56,set:(String)->Unit) {
     TextField(value,{ if(it.length<=limit) set(it.replace("\n"," ")) },Modifier.fillMaxWidth(),
-        label={ Text(label) },singleLine=true,shape=RoundedCornerShape(20.dp),
+        label={ Text(label) },singleLine=true,shape=axControl,
         colors=TextFieldDefaults.colors(focusedIndicatorColor=androidx.compose.ui.graphics.Color.Transparent,
             unfocusedIndicatorColor=androidx.compose.ui.graphics.Color.Transparent))
 }
@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
                 style=if(compact) fonts.titleMedium else fonts.titleLarge)
             if(compact) FilledTonalIconButton({create("")}) {
                 Icon(Icons.Rounded.Add,ui("Nueva rutina","New routine"))
-            } else FilledTonalButton({create("") },contentPadding=PaddingValues(horizontal=16.dp)) {
+            } else FilledTonalButton({create("") },shape=axControl,contentPadding=PaddingValues(horizontal=16.dp)) {
                 Icon(Icons.Rounded.Add,null,Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(ui("Rutina","Routine"))
@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.dp
         OutlinedButton({
             db.edit { it.copy(draft=Workout(Plan("","",emptyMap()),0,emptyList())) }
             close()
-        },Modifier.fillMaxWidth()) { Text(ui("Entrenamiento libre","Free workout")) }
+        },Modifier.fillMaxWidth(),shape=axControl) { Text(ui("Entrenamiento libre","Free workout")) }
         groups.forEach { (key,plans) ->
             val title=s.local.routineName(key,ui)
             val editing=rename==key
@@ -65,7 +65,7 @@ import androidx.compose.ui.unit.dp
                         enabled=value.isNotBlank() && !duplicate) { Text(ui("Guardar","Save")) }
                 }
             }
-            Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainerHigh) {
+            Surface(shape=axContainer,border=BorderStroke(1.dp,colors.outlineVariant),color=colors.surfaceContainer) {
                 Column(Modifier.selectableGroup()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal=16.dp).heightIn(min=52.dp),
                         verticalAlignment=Alignment.CenterVertically) {
@@ -115,7 +115,7 @@ import androidx.compose.ui.unit.dp
     val ink=if(active) colors.onPrimaryContainer else colors.onSurface
     val detail=if(active) ink else colors.onSurfaceVariant
     Surface(selected=active,onClick=choose,modifier=Modifier.semantics { role=Role.RadioButton },
-        color=if(active) colors.primaryContainer else colors.surfaceContainerHigh,contentColor=ink) {
+        color=if(active) colors.primaryContainer else colors.surfaceContainer,contentColor=ink) {
         Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(horizontal=16.dp,vertical=10.dp),
             verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

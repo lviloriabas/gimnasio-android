@@ -127,7 +127,7 @@ import java.time.YearMonth
             }
             items(order,key={it}) { i ->
                 val row=rows[i]
-                Surface(shape=RoundedCornerShape(22.dp),color=colors.surfaceContainer) {
+                Surface(shape=axContainer,border=androidx.compose.foundation.BorderStroke(1.dp,colors.outlineVariant),color=colors.surfaceContainer) {
                     Column(Modifier.padding(horizontal=16.dp,vertical=10.dp)) {
                         Row(Modifier.fillMaxWidth().heightIn(min=46.dp),verticalAlignment=Alignment.CenterVertically) {
                             Heading(row.name,Modifier.weight(1f))

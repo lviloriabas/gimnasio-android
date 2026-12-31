@@ -1,4 +1,14 @@
-# Gym Tracker para Android
+# Gym Tracker Astryx
+
+Variante de evaluación local de la versión 0.4.7. Se instala al lado de Gym Tracker con el identificador `pa.gimnasio.astryx`. Para probarla se compila `assemblePersonal` sin la propiedad `personal`. La APK de demostración utiliza el catálogo de ejemplo, sin historial personal. La app no solicita acceso a Internet ni a Health Connect. Usa datos de prueba, ya que las sesiones quedan en esta instalación.
+
+La interfaz es una adaptación en Compose del tema Neutral de [Astryx](https://github.com/meta/astryx) a partir de `@astryxdesign/theme-neutral` 0.7.36. Respeta la escala táctil de 16, los radios 6, 10 y 12, las transiciones rápidas de 125 ms y la paleta neutra. [Figtree](https://github.com/google/fonts/tree/main/ofl/figtree) se distribuye localmente con su [licencia OFL](app/src/main/assets/figtree-license.txt).
+
+El selector de rutina invierte el contraste al elegir el día. Entrenar separa los totales con una línea y presenta los ejercicios en una lista continua. La barra de pestañas utiliza una línea corta para la selección. Se mantienen las zonas táctiles y las hojas inferiores de Android. El objetivo de la prueba es comparar legibilidad y espacio visible con Material 3.
+
+## Documentación de la versión principal
+
+Las instrucciones de conexión, colores dinámicos e instalación que siguen corresponden a la rama `main`.
 
 Aplicación nativa en Kotlin, Jetpack Compose y Material 3. Compatible desde Android 9. Funciona sin cuenta. Incluye almacenamiento privado SQLite, sincronización mediante WorkManager, copias opcionales en Drive y escritura opcional de peso en Health Connect.
 

@@ -71,7 +71,7 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
     val n=data.thisWeek
     val goal=data.frequency
     val best=data.best.firstOrNull()?.periods ?: 0
-    Surface(shape=RoundedCornerShape(28.dp),color=colors.surfaceContainer) {
+    Surface(shape=axContainer,border=androidx.compose.foundation.BorderStroke(1.dp,colors.outlineVariant),color=colors.surfaceContainer) {
         Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp)) {
             Row(Modifier.fillMaxWidth().padding(start=6.dp),verticalAlignment=Alignment.CenterVertically) {
                 Text(ui("Racha actual","Current streak"),Modifier.weight(1f),

@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable private fun NumberField(value:String,title:String,modifier:Modifier,decimal:Boolean=false,change:(String)->Unit) {
     TextField(value,{ if(it.length<=6 && it.all { c -> c.isDigit() || decimal && c in ".," }) change(it) },
-        modifier,singleLine=true,label={ Text(title) },shape=RoundedCornerShape(18.dp),
+        modifier,singleLine=true,label={ Text(title) },shape=axControl,
         keyboardOptions=KeyboardOptions(keyboardType=if(decimal) KeyboardType.Decimal else KeyboardType.Number),
         colors=TextFieldDefaults.colors(focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
 }

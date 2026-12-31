@@ -54,7 +54,7 @@ import kotlinx.coroutines.*
                 val button=if(narrow) Modifier.weight(1f) else Modifier
                 TextButton(discard,button.heightIn(min=48.dp)) { Text(ui("Cancelar","Cancel"),color=colors.error) }
                 Spacer(Modifier.width(6.dp))
-                Button(finish,button,enabled=w.count>0) { Text(ui("Finalizar","Finish")) }
+                Button(finish,button,shape=axControl,enabled=w.count>0) { Text(ui("Finalizar","Finish")) }
             }
         }
     }
@@ -97,28 +97,33 @@ import kotlinx.coroutines.*
     }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=20.dp)) {
         item {
-            val shape=RoundedCornerShape(28.dp)
+            val shape=axContainer
             Surface(edge.fillMaxWidth().then(if(w==null) Modifier.clip(shape).clickable(
                 onClickLabel=ui("Elegir entrenamiento","Choose workout")) { choose=true } else Modifier),
-                shape,color=colors.secondaryContainer) {
-                Row(Modifier.padding(start=18.dp,top=14.dp,end=10.dp,bottom=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        if(w==null) Row(verticalAlignment=Alignment.CenterVertically) {
-                            Text(s.local.routineName(p.routine,ui),Modifier.weight(1f,fill=false),style=fonts.labelLarge)
-                            Icon(Icons.Rounded.ExpandMore,null,Modifier.size(20.dp))
-                        } else Text(ui("En curso","In progress"),color=colors.primary,style=fonts.labelLarge)
-                        Gap(4)
-                        Text(p.title.ifBlank { ui("Entrenamiento libre","Free workout") },style=if(w==null) fonts.headlineMedium else fonts.titleLarge,fontWeight=FontWeight.Bold)
-                        if(p.focus().isNotEmpty() && w==null) Text(ui.name(p.focus()),style=fonts.bodyMedium)
-                        Gap(10)
-                        if(w==null) {
-                            Column {
-                                Text(ui.exercises(rows.size),style=fonts.labelLarge)
-                                Text(ui.sets(rows.sumOf { it.target }),style=fonts.bodyMedium)
-                            }
-                        } else if(rows.isNotEmpty()) Text("$doneCount"+ui(" de "," of ")+ui.exercises(rows.size),style=fonts.bodyMedium)
+                shape,color=colors.surfaceContainer,border=BorderStroke(1.dp,colors.outlineVariant)) {
+                Column(Modifier.padding(horizontal=16.dp,vertical=14.dp)) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            if(w==null) Row(verticalAlignment=Alignment.CenterVertically) {
+                                Text(s.local.routineName(p.routine,ui),Modifier.weight(1f,fill=false),
+                                    style=fonts.labelLarge,color=colors.onSurfaceVariant)
+                                Icon(Icons.Rounded.ExpandMore,null,Modifier.size(19.dp))
+                            } else Caption(ui("En curso","In progress"))
+                            Gap(4)
+                            Text(p.title.ifBlank { ui("Entrenamiento libre","Free workout") },
+                                style=if(w==null) fonts.headlineMedium else fonts.titleLarge)
+                            if(p.focus().isNotEmpty() && w==null) Caption(ui.name(p.focus()))
+                        }
+                        Anatomy(muscles,Modifier.fillMaxWidth(if(w==null) .34f else .24f).aspectRatio(1.14f))
                     }
-                    Anatomy(muscles,Modifier.fillMaxWidth(if(w==null) .43f else .30f).aspectRatio(1f))
+                    if(w==null) {
+                        HorizontalDivider(Modifier.padding(vertical=10.dp),color=colors.outlineVariant)
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            val count=rows.sumOf { it.target }
+                            Text(ui.exercises(rows.size),Modifier.weight(1f),style=fonts.titleSmall)
+                            Text(ui.sets(count),style=fonts.titleSmall)
+                        }
+                    } else if(rows.isNotEmpty()) Caption("$doneCount"+ui(" de "," of ")+ui.exercises(rows.size))
                 }
             }
             if(w==null) {
@@ -146,11 +151,9 @@ import kotlinx.coroutines.*
             val done=r.sets.size>=r.target
             val count=if(w==null) ui.sets(r.target) else r.sets.size.toString()+ui(" de "," of ")+ui.sets(r.target)
             val partial=r.sets.isNotEmpty() && !done
-            val shape=RoundedCornerShape(if(idx==0) 24.dp else 5.dp,if(idx==0) 24.dp else 5.dp,
-                if(idx==displayed.lastIndex) 24.dp else 5.dp,if(idx==displayed.lastIndex) 24.dp else 5.dp)
-            Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=1.dp).clip(shape)
-                .background(if(partial) colors.secondaryContainer else colors.surfaceContainer)
-                .clickable { opened=now();name=r.name }.padding(horizontal=14.dp,vertical=12.dp),
+            if(idx>0) HorizontalDivider(edge,color=colors.outlineVariant)
+            Row(Modifier.fillMaxWidth().background(if(partial) colors.secondaryContainer else colors.surface)
+                .clickable { opened=now();name=r.name }.padding(horizontal=20.dp,vertical=9.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 if(w==null) ExerciseThumbnail(ex.name)
                 else if(done) Icon(Icons.Rounded.CheckCircle,ui("Completado","Completed"),Modifier.width(36.dp),tint=colors.primary)
@@ -158,7 +161,7 @@ import kotlinx.coroutines.*
                     CircularProgressIndicator({r.sets.size.toFloat()/r.target},Modifier.size(21.dp),strokeWidth=3.dp)
                 } else ExerciseThumbnail(ex.name)
                 Column(Modifier.weight(1f)) {
-                    Text(ex.name,style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
+                    Text(ex.name,style=fonts.bodyLarge,fontWeight=FontWeight.SemiBold)
                     Gap(3)
                     if(compact) {
                         Text(count,style=fonts.labelLarge,color=if(done) colors.primary else colors.onSurface)
@@ -291,7 +294,7 @@ import kotlinx.coroutines.*
                         Text(ui.load(set))
                         Text(ui.reps(set))
                     }
-                },shape=CircleShape)
+                },shape=axControl)
             }
         }
     }

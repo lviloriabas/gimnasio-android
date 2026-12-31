@@ -40,7 +40,7 @@ internal fun sampleAt(fraction:Float,count:Int):Int {
     fun format(n:Double)=if(reps) n.fmt().let { if(ui.english) it else it.replace('.',',') }+" reps" else ui.kg(n)+" kg"
     val value=format(focus.amount)
     val stamp=ui.date(focus.day)+if(focus.start!=null && points.count { it.day==focus.day }>1) "  "+clock(focus.start) else ""
-    Surface(color=surface,shape=RoundedCornerShape(24.dp)) {
+    Surface(color=surface,shape=axContainer,border=androidx.compose.foundation.BorderStroke(1.dp,colors.outlineVariant)) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Heading(title)
             Gap(4)

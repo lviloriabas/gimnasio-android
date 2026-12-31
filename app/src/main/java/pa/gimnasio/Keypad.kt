@@ -51,11 +51,11 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
     val ui=LocalUi.current
     val source=remember { MutableInteractionSource() }
     val down by source.collectIsPressedAsState()
-    val radius by animateDpAsState(if(down) 18.dp else 46.dp,spring(stiffness=620f),label="Pulsación")
+    val radius by animateDpAsState(if(down) 6.dp else 10.dp,androidx.compose.animation.core.tween(125),label="Pulsación")
     val haptic=LocalHapticFeedback.current
     Surface(onClick={haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove);action()},modifier=modifier,
         interactionSource=source,shape=RoundedCornerShape(radius),
-        color=when { down->colors.primary;special->colors.tertiaryContainer;else->colors.surfaceContainer }) {
+        color=when { down->colors.primary;special->colors.tertiaryContainer;else->colors.surfaceContainerHigh }) {
         Box(contentAlignment=Alignment.Center) {
             when(label) {
                 "erase" -> Icon(Icons.AutoMirrored.Rounded.Backspace,ui("Borrar cifra","Backspace"))
@@ -104,7 +104,7 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
         val active=isKg==editingKg
         val tint by animateColorAsState(if(active && !body) colors.onPrimaryContainer else colors.onSurface,label="Dato activo")
         val fill by animateColorAsState(if(active && !body) colors.primaryContainer else Color.Transparent,label="Input focus")
-        Column(modifier.clip(RoundedCornerShape(24.dp)).background(fill).semantics {
+        Column(modifier.clip(axContainer).background(fill).semantics {
             selected=active
         }.clickable { editingKg=isKg;replace=true }.padding(horizontal=6.dp,vertical=6.dp),
             horizontalAlignment=Alignment.CenterHorizontally) {
@@ -146,9 +146,9 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
             val next=!body && editingKg && count==null
             Button({
                 if(next) { editingKg=false;replace=true } else save(weight!!,count)
-            },Modifier.weight(2f).height(height),contentPadding=PaddingValues(4.dp),
+            },Modifier.weight(2f).height(height),shape=axControl,contentPadding=PaddingValues(4.dp),
                 enabled=message==null && weight!=null && (body || count!=null || next)) {
-                Text(if(next) ui("Repeticiones","Reps") else submit,style=fonts.titleMedium)
+                Text(if(next) ui("Repeticiones","Reps") else submit,style=fonts.titleSmall)
             }
         }
     }

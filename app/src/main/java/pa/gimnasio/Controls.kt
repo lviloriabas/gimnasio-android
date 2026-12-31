@@ -21,14 +21,12 @@ import androidx.compose.ui.unit.dp
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val compact=maxWidth.value/LocalDensity.current.fontScale < labels.size*70
         val strip=if(compact) Modifier.horizontalScroll(rememberScrollState()) else Modifier
-        Row(Modifier.fillMaxWidth().selectableGroup().then(strip),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth().selectableGroup().background(colors.surfaceContainerHigh,axControl).padding(4.dp).then(strip),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
             labels.forEachIndexed { i,label ->
                 val checked=i==active
                 val fill by animateColorAsState(if(checked) colors.primaryContainer else colors.surfaceContainerHigh,label="Choice")
-                val start=if(i==0 || checked) 26.dp else 6.dp
-                val end=if(i==labels.lastIndex || checked) 26.dp else 6.dp
                 val size=if(compact) Modifier.widthIn(min=88.dp) else Modifier.weight(1f)
-                Box(size.clip(RoundedCornerShape(start,end,end,start)).background(fill)
+                Box(size.clip(RoundedCornerShape(6.dp)).background(fill)
                     .selectable(checked,role=Role.RadioButton) { if(!checked) onSelect(i) }
                     .heightIn(min=48.dp).padding(horizontal=if(compact) 12.dp else 3.dp,vertical=6.dp),
                     contentAlignment=Alignment.Center) {

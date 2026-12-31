@@ -86,10 +86,8 @@ import com.google.android.gms.common.GoogleApiAvailability
     val scroll=key(panel) { rememberScrollState() }
     Column(edge.fillMaxSize().verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         if(panel==1) {
-            Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainer) {
+            Surface(shape=axContainer,color=colors.surfaceContainer) {
                 Column(Modifier.padding(horizontal=16.dp,vertical=4.dp)) {
-                    SettingLink(ui("Sincronización","Sync")) {open(2)}
-                    HorizontalDivider(color=colors.outlineVariant)
                     SettingLink(ui("Copias y archivos","Backups and files")) {open(3)}
                     HorizontalDivider(color=colors.outlineVariant)
                     SettingLink(ui("Papelera","Trash")) {open(4)}
@@ -105,11 +103,10 @@ import com.google.android.gms.common.GoogleApiAvailability
                 Text(ui("Mostrar descanso","Show rest timer"),Modifier.weight(1f))
                 Switch(l.timer,{ enabled -> db.edit { it.copy(timer=enabled) } })
             }
-            HealthSetting(db,s)
             HorizontalDivider()
             Heading(ui("Apariencia","Appearance"))
             Choices(listOf(ui("Sistema","System"),ui("Claro","Light"),ui("Oscuro","Dark")),l.theme) { theme->db.edit { it.copy(theme=theme) } }
-            AccentPicker(l,db)
+            Caption(ui("Astryx Neutral. Solo en este dispositivo.","Astryx Neutral. On this device only."))
             HorizontalDivider()
             Heading(ui("Idioma y fecha","Language and date"))
             Options(listOf("Español","English"),l.english) { value -> db.edit { it.copy(english=value) } }

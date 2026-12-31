@@ -38,13 +38,12 @@ class MainActivity:ComponentActivity() {
         lifecycleScope.launch {
             val store=withContext(Dispatchers.IO) { Store.get(applicationContext) }
             loaded=store
-            store.enqueue()
-            launch { syncWeights(store) }
+            // Isolated design preview. All changes stay in this installation.
         }
         setContent {
             val db=loaded
             if(db==null) {
-                val theme=if(isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
+                val theme=neutralScheme(isSystemInDarkTheme())
                 MaterialTheme(colorScheme=theme) {
                     Surface(Modifier.fillMaxSize()) {
                         Box(contentAlignment=Alignment.Center) { CircularProgressIndicator() }
@@ -59,12 +58,8 @@ class MainActivity:ComponentActivity() {
                     if(Build.VERSION.SDK_INT>=29) window.isNavigationBarContrastEnforced=false
                     onDispose { }
                 }
-                val scheme=when {
-                    Build.VERSION.SDK_INT>=31 && s.local.dynamic ->
-                        if(dark) dynamicDarkColorScheme(this@MainActivity) else dynamicLightColorScheme(this@MainActivity)
-                    else -> accentScheme(s.local.accent,dark)
-                }
-                MaterialTheme(colorScheme=scheme,typography=gymTypography,shapes=Shapes(small=RoundedCornerShape(20.dp),medium=RoundedCornerShape(24.dp),large=RoundedCornerShape(30.dp))) {
+                val scheme=remember(dark) { neutralScheme(dark) }
+                MaterialTheme(colorScheme=scheme,typography=astryxType,shapes=axShapes) {
                     val ui=remember(s.local.english,s.local.monthFirst) { Ui(s.local.english,s.local.monthFirst) }
                     CompositionLocalProvider(LocalUi provides ui, LocalAlpha provides s.local.alpha) {
                         WithExerciseArt(db,s.local.exerciseArt,s.catalog) { App(db,s) }
@@ -81,8 +76,8 @@ val edge=Modifier.padding(horizontal=20.dp)
 @Composable fun Caption(text:String,modifier:Modifier=Modifier)=Text(text,modifier,color=colors.onSurfaceVariant,style=fonts.bodyMedium)
 @Composable fun Heading(text:String,modifier:Modifier=Modifier)=Text(text,modifier.semantics { heading() },style=fonts.titleMedium,fontWeight=FontWeight.SemiBold)
 @Composable fun Gap(n:Int=12)=Spacer(Modifier.height(n.dp))
-@Composable fun Action(text:String,enabled:Boolean=true,click:()->Unit)=Button(click,Modifier.fillMaxWidth().heightIn(min=54.dp),enabled=enabled) {
-    Text(text,style=fonts.titleMedium)
+@Composable fun Action(text:String,enabled:Boolean=true,click:()->Unit)=Button(click,Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=enabled,shape=axControl) {
+    Text(text,style=fonts.titleSmall)
 }
 @Composable fun Confirm(title:String,body:String,label:String,close:()->Unit,dismiss:String?=null,yes:()->Unit) {
     val ui=LocalUi.current
@@ -91,7 +86,7 @@ val edge=Modifier.padding(horizontal=20.dp)
         Text(body)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             TextButton(close,Modifier.weight(1f).heightIn(min=50.dp)) { Text(dismiss ?: ui("Cancelar","Cancel")) }
-            Button({close();yes()},Modifier.weight(1f).heightIn(min=50.dp)) { Text(label) }
+            Button({close();yes()},Modifier.weight(1f).heightIn(min=50.dp),shape=axControl) { Text(label) }
         }
     }
 }
@@ -118,7 +113,7 @@ val edge=Modifier.padding(horizontal=20.dp)
         Column(edge.fillMaxWidth().fillMaxHeight(.82f)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text(title,Modifier.weight(1f),style=fonts.titleLarge,fontWeight=FontWeight.SemiBold)
-                if(create!=null) FilledTonalButton({create(q.trim())}) {
+                if(create!=null) FilledTonalButton({create(q.trim())},shape=axControl) {
                     Icon(Icons.Rounded.Add,null,Modifier.size(18.dp))
                     Text(ui("Nuevo","New"))
                 }
@@ -162,7 +157,7 @@ val edge=Modifier.padding(horizontal=20.dp)
         trailingIcon=if(value.isEmpty()) null else ({ IconButton({change("")}) { Icon(Icons.Rounded.Close,ui("Limpiar","Clear")) } }),
         keyboardOptions=KeyboardOptions(imeAction=androidx.compose.ui.text.input.ImeAction.Done),
         keyboardActions=androidx.compose.foundation.text.KeyboardActions(onDone={focus.clearFocus()}),
-        shape=CircleShape,colors=TextFieldDefaults.colors(
+        shape=axControl,colors=TextFieldDefaults.colors(
             focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent,
             focusedContainerColor=colors.surfaceContainerHigh,unfocusedContainerColor=colors.surfaceContainer))
 }
@@ -181,23 +176,6 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
     }
 }
 
-@Composable private fun SyncButton(local:Local,open:()->Unit) {
-    val ui=LocalUi.current
-    val indicator=remember(local,ui) { local.syncIndicator(ui) }
-    val label=Modifier.semantics {
-        contentDescription=ui("Sincronización","Sync")
-        stateDescription=indicator.status
-    }
-    if(indicator.showText && !narrowLayout) {
-        TextButton(open,label) {
-            Icon(indicator.icon,null,Modifier.size(20.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(indicator.status,Modifier.clearAndSetSemantics {})
-        }
-    } else IconButton(open,label) {
-        Icon(indicator.icon,null,tint=if(indicator.showText) colors.primary else colors.onSurfaceVariant)
-    }
-}
 
 @Composable fun App(db:Store,s:State) {
     val ui=LocalUi.current
@@ -269,24 +247,19 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
                 if(settings) IconButton({back()}) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,ui("Volver","Back")) }
                 Text(title,Modifier.weight(1f),style=fonts.headlineSmall,fontWeight=FontWeight.Bold)
                 if(!settings) {
-                    SyncButton(s.local) { viaSettings=false;panel=2 }
                     IconButton({viaSettings=true;panel=1}) { Icon(Icons.Rounded.Settings,ui("Ajustes","Settings")) }
                 }
             }
         },bottomBar={
             if(!settings) Column {
                 if(page==0 && draft!=null) SessionBar(draft,s,{discard=true}) { finish=true }
-                NavigationBar {
-                    pages.forEachIndexed { i,t ->
-                        NavigationBarItem(page==i,{page=i},{Icon(icons[i],null)},label={Text(t)})
-                    }
-                }
+                AstryxTabs(pages,icons,page) { page=it }
             }
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),contentAlignment=Alignment.TopCenter) {
             Box(Modifier.widthIn(max=650.dp).fillMaxSize()) {
-                Crossfade(if(settings) 4 else page,label="Sección") { target ->
+                Crossfade(if(settings) 4 else page,animationSpec=tween(125),label="Sección") { target ->
                     savedPages.SaveableStateProvider(target) {
                         when(target) {
                             0 -> Training(s,db) { editing=it }

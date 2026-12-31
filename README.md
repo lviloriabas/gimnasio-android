@@ -6,7 +6,7 @@ La interfaz es una adaptación en Compose del tema Neutral de [Astryx](https://g
 
 El selector de rutina invierte el contraste al elegir el día. Entrenar separa los totales con una línea y presenta los ejercicios en una lista continua. La barra de pestañas utiliza una línea corta para la selección. Se mantienen las zonas táctiles y las hojas inferiores de Android. El objetivo de la prueba es comparar legibilidad y espacio visible con Material 3.
 
-En esta rama, ejecuta `.\build.ps1` y abre `run-emulator.cmd`. El lanzador instala `gym-tracker-astryx.apk` por separado. El script omite los datos privados incluso si se llama con `-Personal`.
+En esta rama, ejecuta `.\build.ps1` y abre `run-astryx.cmd`. En `design/astryx`, el lanzador anterior `run-emulator.cmd` también abre esta variante. El lanzador instala `gym-tracker-astryx.apk` por separado. El script omite los datos privados incluso si se llama con `-Personal`.
 
 ## Documentación de la versión principal
 
@@ -15,6 +15,15 @@ Las instrucciones de conexión, colores dinámicos e instalación que siguen cor
 Aplicación nativa en Kotlin, Jetpack Compose y Material 3. Compatible desde Android 9. Funciona sin cuenta. Incluye almacenamiento privado SQLite, sincronización mediante WorkManager, copias opcionales en Drive y escritura opcional de peso en Health Connect.
 
 ## Probar sin instalar cada versión en el celular
+
+En la carpeta de `main` de esta PC puedes abrir cualquiera de las dos variantes sin cambiar de rama. Los dos archivos CMD están en la carpeta del proyecto junto a sus APK locales. Las APK se excluyen de Git.
+
+| Abrir con doble clic | APK local | Variante |
+| --- | --- | --- |
+| `run-emulator.cmd` | `gym-tracker.apk` | Gym Tracker con Material 3 |
+| `run-astryx.cmd` | `gym-tracker-astryx.apk` | Vista previa Astryx con Figtree y datos de ejemplo |
+
+Ambas usan el mismo emulador Gym y paquetes distintos. Puedes alternar entre ellas sin cerrar Android. Astryx no accede a Internet ni a Health Connect. Su lanzador verifica el identificador de la APK y avisa si su versión es anterior a la del proyecto. Para renovar la vista previa, integra `main` en `design/astryx` en otra carpeta de trabajo, ejecuta `.\build.ps1` allí y copia únicamente `gym-tracker-astryx.apk` a esta carpeta.
 
 1. En la PC de desarrollo, abre `run-emulator.cmd` desde el Explorador de archivos. Se abrirá una ventana de Android con la última `gym-tracker.apk` compilada. Espera al arranque de Android la primera vez.
 2. Deja la ventana abierta. Tras compilar una versión nueva, vuelve a ejecutar el mismo archivo. El lanzador actualiza la app en el dispositivo virtual Gym del puerto 5580. No selecciona teléfonos conectados por USB.

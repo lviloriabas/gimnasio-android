@@ -203,20 +203,11 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
     val ui=LocalUi.current
     val pages=listOf(ui("Entrenar","Train"),ui("Historial","History"),ui("Progreso","Progress"),ui("Peso","Weight"))
     val icons=listOf(Icons.Rounded.FitnessCenter,Icons.Rounded.History,Icons.AutoMirrored.Rounded.ShowChart,Icons.Rounded.MonitorWeight)
-    var page by rememberSaveable { mutableIntStateOf(0) }
+    var route by rememberSaveable { mutableStateOf(GymRoute()) }
     val savedPages=rememberSaveableStateHolder()
-    var panel by rememberSaveable { mutableIntStateOf(0) }
-    val settings=panel!=0
-    var viaSettings by rememberSaveable { mutableStateOf(false) }
-    fun back() {
-        if(panel>1 && viaSettings) panel=1 else if(settings) panel=0 else page=0
-    }
-    val title=when(panel) {
-        1 -> ui("Ajustes","Settings")
-        2 -> ui("Sincronización","Sync")
-        3 -> ui("Copias y archivos","Backups and files")
-        4 -> ui("Papelera","Trash")
-        else -> pages[page]
+    val day=route.day.takeIf { route.tab==1 && route.panel==0 && route.session==null }
+    LaunchedEffect(day,s.history) {
+        if(day!=null && s.history.none { it.day.toEpochDay()==day }) route=route.copy(day=null)
     }
     var finish by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
@@ -238,64 +229,73 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
             }
         }
     }
-    var session by rememberSaveable { mutableStateOf<String?>(null) }
-    val selectedSession=session
-    if(selectedSession!=null) {
-        Box(Modifier.fillMaxSize().background(colors.surface).safeDrawingPadding(),contentAlignment=Alignment.TopCenter) {
-            Surface(Modifier.widthIn(max=650.dp),color=colors.surface,contentColor=colors.onSurface) {
-                SessionEditor(selectedSession,s,db) { saved ->
-                    session=null
-                    if(saved && db.state.value.local.undoDelay()==0L) {
-                        scope.launch { bars.showSnackbar(ui("Sesión actualizada","Workout updated")) }
+    PredictiveNavigation(route,{ route=it }) { screen ->
+        if(screen.session!=null || screen.program!=null) {
+            Box(Modifier.fillMaxSize().background(colors.surface).safeDrawingPadding(),contentAlignment=Alignment.TopCenter) {
+                Surface(Modifier.widthIn(max=650.dp),color=colors.surface,contentColor=colors.onSurface) {
+                    if(screen.session!=null) {
+                        SessionEditor(screen.session,s,db,screen==route) { saved ->
+                            route=screen.copy(session=null)
+                            if(saved && db.state.value.local.undoDelay()==0L) {
+                                scope.launch { bars.showSnackbar(ui("Sesión actualizada","Workout updated")) }
+                            }
+                        }
+                    } else {
+                        ProgramEditor(s,db,screen.program.orEmpty(),screen==route) { route=screen.copy(program=null) }
                     }
                 }
             }
+            return@PredictiveNavigation
         }
-        return
-    }
-    var editing by rememberSaveable { mutableStateOf<String?>(null) }
-    if(editing!=null) {
-        Box(Modifier.fillMaxSize().background(colors.surface).safeDrawingPadding(),contentAlignment=Alignment.TopCenter) {
-            Surface(Modifier.widthIn(max=650.dp),color=colors.surface,contentColor=colors.onSurface) { ProgramEditor(s,db,editing.orEmpty()) { editing=null } }
+        val page=screen.tab
+        val panel=screen.panel
+        val settings=panel!=0
+        val title=when(panel) {
+            1 -> ui("Ajustes","Settings")
+            2 -> ui("Sincronización","Sync")
+            3 -> ui("Copias y archivos","Backups and files")
+            4 -> ui("Papelera","Trash")
+            else -> pages[page]
         }
-        return
-    }
-    BackHandler(settings || page!=0) { back() }
-    Scaffold(
-        snackbarHost={ SnackbarHost(bars) { Snackbar(it,actionColor=colors.inverseOnSurface) } },
-        topBar={
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start=if(settings) 6.dp else 20.dp,end=8.dp).heightIn(min=60.dp),
-                verticalAlignment=Alignment.CenterVertically) {
-                if(settings) IconButton({back()}) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,ui("Volver","Back")) }
-                Text(title,Modifier.weight(1f),style=fonts.headlineSmall,fontWeight=FontWeight.Bold)
-                if(!settings) {
-                    SyncButton(s.local) { viaSettings=false;panel=2 }
-                    IconButton({viaSettings=true;panel=1}) { Icon(Icons.Rounded.Settings,ui("Ajustes","Settings")) }
+        Scaffold(
+            snackbarHost={ if(screen==route) SnackbarHost(bars) { Snackbar(it,actionColor=colors.inverseOnSurface) } },
+            topBar={
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start=if(settings) 6.dp else 20.dp,end=8.dp).heightIn(min=60.dp),
+                    verticalAlignment=Alignment.CenterVertically) {
+                    if(settings) IconButton({ screen.parent()?.let { route=it } }) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack,ui("Volver","Back"))
+                    }
+                    Text(title,Modifier.weight(1f),style=fonts.headlineSmall,fontWeight=FontWeight.Bold)
+                    if(!settings) {
+                        SyncButton(s.local) { route=screen.copy(panel=2) }
+                        IconButton({route=screen.copy(panel=1)}) { Icon(Icons.Rounded.Settings,ui("Ajustes","Settings")) }
+                    }
                 }
-            }
-        },bottomBar={
-            if(!settings) Column {
-                if(page==0 && draft!=null) SessionBar(draft,s,{discard=true}) { finish=true }
-                NavigationBar {
-                    pages.forEachIndexed { i,t ->
-                        NavigationBarItem(page==i,{page=i},{Icon(icons[i],null)},label={
-                            FittedLabel(t,fonts.labelMedium.copy(color=LocalContentColor.current))
-                        })
+            },bottomBar={
+                if(!settings) Column {
+                    if(page==0 && draft!=null) SessionBar(draft,s,{discard=true}) { finish=true }
+                    NavigationBar {
+                        pages.forEachIndexed { i,t ->
+                            NavigationBarItem(page==i,{route=screen.copy(tab=i)},{Icon(icons[i],null)},label={
+                                FittedLabel(t,fonts.labelMedium.copy(color=LocalContentColor.current))
+                            })
+                        }
                     }
                 }
             }
-        }
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),contentAlignment=Alignment.TopCenter) {
-            Box(Modifier.widthIn(max=650.dp).fillMaxSize()) {
-                Crossfade(if(settings) 4 else page,label="Sección") { target ->
-                    savedPages.SaveableStateProvider(target) {
-                        when(target) {
-                            0 -> Training(s,db) { editing=it }
-                            1 -> History(s,db) { session=codec.encodeToString(it.rows) }
-                            2 -> Progress(s,db)
-                            3 -> BodyWeight(s,db) { viaSettings=false;panel=4 }
-                            else -> if(panel==4) TrashScreen(s,db,bars) else Settings(s,db,panel) { panel=it }
+        ) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),contentAlignment=Alignment.TopCenter) {
+                Box(Modifier.widthIn(max=650.dp).fillMaxSize()) {
+                    savedPages.SaveableStateProvider(screen.stateKey) {
+                        when {
+                            panel==4 -> TrashScreen(s,db,bars)
+                            settings -> Settings(s,db,panel) { route=screen.copy(panel=it,viaSettings=true) }
+                            page==0 -> Training(s,db,screen==route) { route=screen.copy(program=it) }
+                            page==1 -> History(s,db,screen.day,{ route=screen.copy(day=it) }) {
+                                route=screen.copy(session=codec.encodeToString(it.rows))
+                            }
+                            page==2 -> Progress(s,db)
+                            page==3 -> BodyWeight(s,db) { route=screen.copy(panel=4) }
                         }
                     }
                 }
@@ -307,8 +307,8 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
             ui("Solo se guardarán los ejercicios con series.","Only exercises with logged sets will be saved."),
         ui("Guardar","Save"),{finish=false}) {
         db.finish()
-        savedPages.removeState(1)
-        page=1
+        savedPages.removeState(GymRoute(tab=1).stateKey)
+        route=GymRoute(tab=1)
         scope.launch { bars.showSnackbar(ui("Sesión guardada en este teléfono","Workout saved on this phone")) }
     }
     if(discard && draft!=null) Confirm(

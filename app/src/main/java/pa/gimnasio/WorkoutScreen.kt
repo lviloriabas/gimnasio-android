@@ -59,7 +59,7 @@ import kotlinx.coroutines.*
         }
     }
 }
-@Composable fun Training(s:State,db:Store,create:(String)->Unit) {
+@Composable fun Training(s:State,db:Store,active:Boolean,create:(String)->Unit) {
     val ui=LocalUi.current
     val b=s.visible
     val compact=narrowLayout
@@ -72,7 +72,7 @@ import kotlinx.coroutines.*
     var name by rememberSaveable { mutableStateOf<String?>(null) }
     val rows=w?.rows ?: p.goals.map { Entry(it.key,0,emptyList(),it.value) }
     var adding by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(w!=null) { if(w!=null && rows.isEmpty()) adding=true }
+    LaunchedEffect(w!=null,active) { if(active && w!=null && rows.isEmpty()) adding=true }
     var pendingOnly by rememberSaveable(w!=null) { mutableStateOf(false) }
     val doneCount=rows.count { it.sets.size>=it.target }
     val filter=w!=null && pendingOnly && doneCount in 1 until rows.size

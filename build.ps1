@@ -13,21 +13,13 @@ try {
             }
         }
     }
-    $tasks = @('testDebugUnitTest', 'lintDebug')
-    if ($Personal) {
-        if (!(Test-Path -LiteralPath 'app/src/private/assets/spreadsheet.json') -or
-            !(Test-Path -LiteralPath 'app/src/private/assets/template.xlsx')) {
-            throw 'Se necesitan los dos archivos privados para generar la APK personal.'
-        }
-        $tasks += @('-Ppersonal=true','assemblePersonal')
-    } else {
-        $tasks += 'assembleDebug'
-    }
+    # This branch always produces the offline preview, including when called with -Personal.
+    $tasks = @('testDebugUnitTest', 'lintDebug', '-Ppersonal=false', 'assemblePersonal')
     & .\gradlew.bat @tasks
-    if ($LASTEXITCODE -ne 0) { throw 'Error al probar o compilar Gym Tracker.' }
-    if ($Personal) {
-        Copy-Item -LiteralPath app/build/outputs/apk/personal/app-personal.apk -Destination 'gym-tracker.apk'
-    }
+    if ($LASTEXITCODE -ne 0) { throw 'Error al probar o compilar Gym Tracker Astryx.' }
+    $result = Get-Content 'app/build/outputs/apk/personal/output-metadata.json' -Raw | ConvertFrom-Json
+    if ($result.applicationId -ne 'pa.gimnasio.astryx') { throw 'La APK no corresponde a Astryx.' }
+    Copy-Item -LiteralPath app/build/outputs/apk/personal/app-personal.apk -Destination 'gym-tracker-astryx.apk'
 } finally {
     Pop-Location
 }

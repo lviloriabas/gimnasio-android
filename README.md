@@ -6,6 +6,8 @@ La interfaz es una adaptación en Compose del tema Neutral de [Astryx](https://g
 
 El selector de rutina invierte el contraste al elegir el día. Entrenar separa los totales con una línea y presenta los ejercicios en una lista continua. La barra de pestañas utiliza una línea corta para la selección. Se mantienen las zonas táctiles y las hojas inferiores de Android. El objetivo de la prueba es comparar legibilidad y espacio visible con Material 3.
 
+En esta rama, ejecuta `.\build.ps1` y abre `run-emulator.cmd`. El lanzador instala `gym-tracker-astryx.apk` por separado. El script omite los datos privados incluso si se llama con `-Personal`.
+
 ## Documentación de la versión principal
 
 Las instrucciones de conexión, colores dinámicos e instalación que siguen corresponden a la rama `main`.

@@ -1,5 +1,5 @@
 $ErrorActionPreference='Stop'
-$apk=Join-Path $PSScriptRoot 'gym-tracker.apk'
+$apk=Join-Path $PSScriptRoot 'gym-tracker-astryx.apk'
 $sdkLine=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'local.properties') |
     Where-Object { $_ -like 'sdk.dir=*' } | Select-Object -First 1
 if (!$sdkLine) { throw 'Falta sdk.dir en local.properties.' }
@@ -35,7 +35,7 @@ if (!(& $adb -s $device emu avd name | Select-String '^Gym$')) { throw 'El puert
 Write-Host 'Actualizando solo el dispositivo virtual...'
 & $adb -s $device install -r $apk
 if ($LASTEXITCODE) { throw 'Android no pudo actualizar Gym Tracker. No se han borrado los datos.' }
-& $adb -s $device shell am start -W -n pa.gimnasio/.MainActivity
+& $adb -s $device shell am start -W -n pa.gimnasio.astryx/pa.gimnasio.MainActivity
 if ($LASTEXITCODE) { throw 'No se pudo abrir Gym Tracker.' }
 
 # Bring only this emulator back from the taskbar when the launcher is run again.

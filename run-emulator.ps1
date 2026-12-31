@@ -40,6 +40,7 @@ if ($Astryx) {
 }
 # This port is reserved for the interactive emulator. CI and headless checks use a different port.
 $port=5580
+$proc=$null
 $device="emulator-$port"
 & $adb start-server
 if ($LASTEXITCODE) { throw 'No se pudo iniciar ADB.' }
@@ -57,6 +58,15 @@ do {
     $ready=(& $adb -s $device shell getprop sys.boot_completed) -eq '1'
 } until ($ready)
 if (!(& $adb -s $device emu avd name | Select-String '^Gym$')) { throw 'El puerto esta ocupado por otro emulador.' }
+# Request gesture navigation only on a new, disposable Gym instance. Leave an open session alone.
+if ($proc -and (& $adb -s $device shell settings get secure navigation_mode) -ne '2') {
+    $gestureOverlay='com.android.internal.systemui.navbar.gestural'
+    $available=& $adb -s $device shell cmd overlay list
+    if ($available -match ('\s'+[regex]::Escape($gestureOverlay)+'$')) {
+        & $adb -s $device shell cmd overlay enable-exclusive --category $gestureOverlay
+        if ($LASTEXITCODE) { Write-Warning 'Activa la navegacion por gestos desde los ajustes del emulador.' }
+    }
+}
 & $adb -s $device shell input keyevent KEYCODE_WAKEUP
 & $adb -s $device shell wm dismiss-keyguard
 Write-Host "Actualizando $name solo en el dispositivo virtual..."

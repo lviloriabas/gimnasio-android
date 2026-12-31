@@ -1,6 +1,6 @@
 # Gym Tracker Astryx
 
-Variante de evaluación local de la versión 0.4.8. Se instala al lado de Gym Tracker con el identificador `pa.gimnasio.astryx`. Para probarla se compila `assemblePersonal` sin la propiedad `personal`. La APK de demostración utiliza el catálogo de ejemplo, sin historial personal. La app no solicita acceso a Internet ni a Health Connect. Usa datos de prueba, ya que las sesiones quedan en esta instalación.
+Variante de evaluación local de la versión 0.4.9. Se instala al lado de Gym Tracker con el identificador `pa.gimnasio.astryx`. Para probarla se compila `assemblePersonal` sin la propiedad `personal`. La APK de demostración utiliza el catálogo de ejemplo, sin historial personal. La app no solicita acceso a Internet ni a Health Connect. Usa datos de prueba, ya que las sesiones quedan en esta instalación.
 
 La interfaz es una adaptación en Compose del tema Neutral de [Astryx](https://github.com/meta/astryx) a partir de `@astryxdesign/theme-neutral` 0.7.36. Respeta la escala táctil de 16, los radios 6, 10 y 12, las transiciones rápidas de 125 ms y la paleta neutra. [Figtree](https://github.com/google/fonts/tree/main/ofl/figtree) se distribuye localmente con su [licencia OFL](app/src/main/assets/figtree-license.txt).
 

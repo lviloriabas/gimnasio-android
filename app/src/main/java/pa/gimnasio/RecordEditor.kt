@@ -90,7 +90,7 @@ import java.time.YearMonth
     }
 }
 
-@Composable internal fun SessionEditor(initial:String,s:State,db:Store,close:(Boolean)->Unit) {
+@Composable internal fun SessionEditor(initial:String,s:State,db:Store,active:Boolean,close:(Boolean)->Unit) {
     val ui=LocalUi.current
     val original=remember(initial) { codec.decodeFromString<List<Entry>>(initial) }
     var content by rememberSaveable(initial) { mutableStateOf(initial) }
@@ -107,7 +107,7 @@ import java.time.YearMonth
     fun leave() { if(changed) discard=true else close(false) }
     fun update(list:List<Entry>) { content=codec.encodeToString(list);failure="" }
     fun open(i:Int,n:Int) { editIndex=i;slot=n }
-    BackHandler { leave() }
+    BackHandler(enabled=active && changed) { leave() }
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min=58.dp),verticalAlignment=Alignment.CenterVertically) {
             IconButton({leave()}) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,ui("Volver","Back")) }

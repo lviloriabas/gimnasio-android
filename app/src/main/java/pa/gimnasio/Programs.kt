@@ -139,7 +139,7 @@ import androidx.compose.ui.unit.dp
 fun Plan.focus()=if(day.startsWith("Día ") && day.contains("("))
     day.substringAfter("(").removeSuffix(")").replaceFirstChar { it.uppercase() } else ""
 
-@Composable fun ProgramEditor(s:State,db:Store,source:String,close:()->Unit) {
+@Composable fun ProgramEditor(s:State,db:Store,source:String,active:Boolean,close:()->Unit) {
     val ui=LocalUi.current
     val existing=s.local.programs.find { it.name==source }
     val initial=remember(source) {
@@ -161,7 +161,7 @@ fun Plan.focus()=if(day.startsWith("Día ") && day.contains("("))
     val ready=Program(name,program.days.map { it.copy(day=it.day.trim(),routine=name) })
     val repeated=ready.days.distinctBy { it.day.lowercase() }.size!=ready.days.size
     fun leave() { if(program==initial) close() else discard=true }
-    BackHandler { leave() }
+    BackHandler(enabled=active && program!=initial) { leave() }
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp).imePadding()) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text(if(existing==null) ui("Nueva rutina","New routine") else ui("Editar rutina","Edit routine"),Modifier.weight(1f),style=fonts.headlineSmall,fontWeight=FontWeight.Bold)

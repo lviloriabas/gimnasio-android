@@ -69,6 +69,48 @@ class RoutineProgressTest {
         assertEquals(Cue.CONFIRM,old.report().tips.single().cue)
         assertTrue(old.copy(book=old.book.copy(plans=listOf(plan,plan.copy(routine="Otra")))).report().weeks.isEmpty())
     }
+    @Test fun stablePerformanceOrOneBadSetDoesNotNeedAdvice() {
+        val prior=row(past,10)
+        val latest=row(t,10)
+        assertTrue(state(listOf(prior,latest)).report().tips.isEmpty())
+        assertTrue(state(listOf(prior,row(t,9))).report().tips.isEmpty())
+        val missed=latest.copy(sets=listOf(Lift(20.0,10,t),Lift(20.0,6,t)))
+        assertTrue(state(listOf(prior,missed)).report().tips.isEmpty())
+        val earlier=missed.copy(start=past)
+        assertEquals(Cue.REPEAT,state(listOf(earlier,missed)).report().tips.single().cue)
+    }
+    @Test fun keepOneActionEvenWhenSeveralExercisesQualify() {
+        val second=ex.copy(name="Second")
+        val days=plan.copy(goals=mapOf(ex.name to 2,second.name to 2))
+        val visits=listOf(past,t).map { at ->
+            RoutineVisit(at,days,listOf(row(at),row(at,6).copy(name=second.name)))
+        }
+        val report=RoutineHistory(plan.routine,listOf(days),visits).summary(null,
+            listOf(ex,second).associateBy { it.name },listOf(days),today,ChartPeriod.MONTH)
+        assertEquals(2,report.changes.size)
+        assertEquals(Cue.INCREASE,report.tips.single().cue)
+    }
+    @Test fun weekFilterHonorsCalendarAndCanExpandToOldRecords() {
+        val sunday=today.minusDays(4)
+        val monday=sunday.plusDays(1)
+        val s=state(listOf(row(t-120*86400000L),row(sunday.atMidnight()),row(monday.atMidnight())))
+        val routine=s.routineHistory(today).first()
+        fun chart(period:ChartPeriod,sun:Boolean)=routine.summary(null,s.catalog,s.plans(),today,period,sun).weeks
+        assertEquals(1,chart(ChartPeriod.WEEK,false).single().sessions)
+        assertEquals(2,chart(ChartPeriod.WEEK,true).single().sessions)
+        assertEquals(sunday,chart(ChartPeriod.MONTH,true).last().start)
+        assertEquals(3,chart(ChartPeriod.ALL,true).sumOf { it.sessions })
+        assertEquals(2,chart(ChartPeriod.MONTH,true).sumOf { it.sessions })
+    }
+    @Test fun monthTrimsTheFirstCalendarWeekWithoutInflatingCounts() {
+        val start=LocalDate.of(2026,12,1)
+        val s=state(listOf(row(start.minusDays(1).atMidnight()),row(start.atMidnight()),row(t)))
+        val month=s.routineHistory(today).single().summary(null,s.catalog,s.plans(),today,ChartPeriod.MONTH)
+        assertEquals(5,month.weeks.size)
+        assertEquals(start,month.weeks.first().from)
+        assertEquals(2,month.weeks.sumOf { it.sessions })
+        assertEquals(2,month.weeks.first().sets)
+    }
     @Test fun completedAndCorrectedSessionsKeepTheirOriginalPlan() {
         val s=state(listOf(row(past)))
         val drafted=s.copy(local=Local(draft=Workout(plan,t,listOf(row(t)))))

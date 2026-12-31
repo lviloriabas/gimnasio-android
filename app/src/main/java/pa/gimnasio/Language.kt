@@ -145,7 +145,7 @@ internal class ExerciseSearch(names:Collection<String>,art:ArtLibrary?=null) {
     }
 }
 
-data class Ui(val english:Boolean=false, val monthFirst:Boolean=false) {
+data class Ui(val english:Boolean=false, val monthFirst:Boolean=false, val sundayFirst:Boolean=false) {
     operator fun invoke(es:String,en:String) = if(english) en else es
     private val formatter = DateTimeFormatter.ofPattern(if(monthFirst) "MM/dd/yyyy" else "dd/MM/yyyy",Locale.ROOT)
     fun date(d:LocalDate) = formatter.format(d)

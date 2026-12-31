@@ -39,13 +39,13 @@ private fun Measure.explain(ui:Ui,assisted:Boolean)=when(this) {
     val lift=value.lift
     val stamp=ui.date(value.session.day)+if(sameDay) "  "+clock(value.session.start) else ""
     val amount=if(metric==Measure.REPS) ui.totalReps(value.amount) else ui.kg(value.amount)+" kg"
-    val ink=if(highlight) colors.primary else colors.onSurface
+    val ink=if(highlight) dataColors.plot else colors.onSurface
     val stacked=narrowLayout
 
     @Composable fun Label(modifier:Modifier) {
         Column(modifier) {
             Text(label,style=fonts.labelLarge,color=ink)
-            if(record) Text(ui("Récord","Record"),style=fonts.labelMedium,color=colors.primary)
+            if(record) Text(ui("Récord","Record"),style=fonts.labelMedium,color=dataColors.gain)
             if(stacked) {
                 val dateStyle=fonts.bodySmall.copy(color=colors.onSurfaceVariant)
                 FittedLabel(ui.date(value.session.day),dateStyle)
@@ -72,7 +72,7 @@ private fun Measure.explain(ui:Ui,assisted:Boolean)=when(this) {
     FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp,Alignment.End)) { content() }
 }
 
-@Composable private fun Change(summary:MetricSummary) {
+@Composable private fun Change(summary:MetricSummary,assisted:Boolean) {
     val ui=LocalUi.current
     val previous=summary.previous ?: return
     val recent=summary.latest
@@ -81,14 +81,16 @@ private fun Measure.explain(ui:Ui,assisted:Boolean)=when(this) {
     val delta=recent.amount.fmt().toDouble()-previous.amount.fmt().toDouble()
     val repDelta=if(recent.lift!=null && previous.lift!=null) recent.lift.reps-previous.lift.reps else 0.0
     val changes=listOfNotNull(
-        if(kotlin.math.abs(delta)<.05) null else if(reps) ui.totalReps(delta,true) else ui.signed(delta)+" kg",
-        if(kotlin.math.abs(repDelta)>=.05) ui.totalReps(repDelta,true) else null)
+        if(kotlin.math.abs(delta)<.05) null else (if(reps) ui.totalReps(delta,true) else ui.signed(delta)+" kg") to
+            dataColors.change(delta,colors.onSurfaceVariant,assisted && summary.metric==Measure.LOAD),
+        if(kotlin.math.abs(repDelta)>=.05) ui.totalReps(repDelta,true) to
+            dataColors.change(repDelta,colors.onSurfaceVariant) else null)
     HorizontalDivider(Modifier.padding(vertical=8.dp),color=colors.outlineVariant)
     if(changes.isEmpty()) Caption(ui("Sin cambios","No change"))
     else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Caption(ui("Cambio","Change"))
         Spacer(Modifier.width(12.dp))
-        FlowRowFigures { changes.forEach { Text(it,style=fonts.labelLarge) } }
+        FlowRowFigures { changes.forEach { (label,ink) -> Text(label,style=fonts.labelLarge,color=ink) } }
     }
 }
 
@@ -124,17 +126,11 @@ private fun Measure.explain(ui:Ui,assisted:Boolean)=when(this) {
                 previous.session.day in data.repeatedDays,false,previous==best)
             if(best!=latest && best!=previous) MetricLine(ui("Récord","Record"),best,active,
                 best.session.day in data.repeatedDays,false,false)
-            Change(summary)
+            Change(summary,data.assisted)
         }
     }
-    val points=summary.points
-    if(points.size>1) {
-        Gap(12)
-        key(active) {
-            Trend(ui("Últimas ${points.size} sesiones","Last ${points.size} workouts"),points,
-                showLatest=false,reps=active==Measure.REPS)
-        }
-    }
+    Gap(12)
+    Trend(title,summary.timeline,reps=active==Measure.REPS)
     if(menu) Sheet({menu=false}) {
         Heading(ui("Qué quieres comparar","Choose a metric"))
         Caption(ui("Solo se usan series de trabajo. Si hay empate en peso, se elige la serie con más repeticiones.",

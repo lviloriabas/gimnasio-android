@@ -65,7 +65,9 @@ class MainActivity:ComponentActivity() {
                     else -> accentScheme(s.local.accent,dark)
                 }
                 MaterialTheme(colorScheme=scheme,typography=gymTypography,shapes=Shapes(small=RoundedCornerShape(20.dp),medium=RoundedCornerShape(24.dp),large=RoundedCornerShape(30.dp))) {
-                    val ui=remember(s.local.english,s.local.monthFirst) { Ui(s.local.english,s.local.monthFirst) }
+                    val ui=remember(s.local.english,s.local.monthFirst,s.local.sundayFirst) {
+                        Ui(s.local.english,s.local.monthFirst,s.local.sundayFirst)
+                    }
                     CompositionLocalProvider(LocalUi provides ui, LocalAlpha provides s.local.alpha) {
                         WithExerciseArt(db,s.local.exerciseArt,s.catalog) { App(db,s) }
                     }

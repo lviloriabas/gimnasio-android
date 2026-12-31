@@ -116,6 +116,12 @@ import com.google.android.gms.common.GoogleApiAvailability
             Options(listOf(ui("DD/MM/AAAA","DD/MM/YYYY"),ui("MM/DD/AAAA","MM/DD/YYYY")),l.monthFirst) { value ->
                 db.edit { it.copy(monthFirst=value) }
             }
+            Heading(ui("Inicio de la semana","Start of week"))
+            Options(listOf(ui("Lunes","Monday"),ui("Domingo","Sunday")),l.sundayFirst) { sunday ->
+                db.configure { it.copy(sundayFirst=sunday) }
+            }
+            Caption(ui("Se aplica al historial, los calendarios, las rachas y el progreso.",
+                "Applies to history, calendars, streaks and progress."))
             HorizontalDivider()
             if(s.book.tips.isNotEmpty()) SettingLink(ui("Recordatorios de la hoja","Spreadsheet reminders")) {tips=true}
             var credits by rememberSaveable { mutableStateOf(false) }

@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
     val frequency:Int=DEFAULT_FREQUENCY,
     val accent:Int=0,val programs:List<Program> = emptyList(),val names:Map<String,String> = emptyMap(),
     val selectedPlan:String="", val manualVisits:Set<Long> = emptySet(),
-    val progressExercise:String="",
+    val progressExercise:String="",val sundayFirst:Boolean=false,
     val customExercises:Map<String,Exercise> = emptyMap(),
     val exerciseNotes:Map<String,String> = emptyMap(),
     val personalRows:List<Entry> = emptyList(),

@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 
 import java.time.LocalDate
-import java.time.DayOfWeek
 
 private val regions=mapOf(
     "chest" to "Pecho","abs" to "Abdomen","obliques" to "Abdomen","biceps" to "Bíceps",
@@ -76,8 +75,8 @@ private data class Region(val key:String,val path:Path)
     var query by rememberSaveable { mutableStateOf("") }
     val all=remember(s.history,s.logs,s.book.sessionTitles,s.local.pending) { s.workoutHistory() }
     val today=historyToday()
-    val visits=remember(all,today,s.local.frequency,s.local.manualVisits) {
-        attendance(all.keys,today,s.local.frequency,s.local.manualVisits)
+    val visits=remember(all,today,s.local.frequency,s.local.manualVisits,ui.sundayFirst) {
+        attendance(all.keys,today,s.local.frequency,s.local.manualVisits,ui.sundayFirst)
     }
     val selected=dateFilter?.let(LocalDate::ofEpochDay)?.takeIf { it in all }
     val index=remember(s.history) { lazy { ExerciseSearch(s.history.map { it.name }) } }
@@ -99,21 +98,30 @@ private data class Region(val key:String,val path:Path)
         item(key="search") {
             if(selected!=null) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    Heading(ui.date(selected),Modifier.weight(1f))
+                    Heading(ui.namedDate(selected),Modifier.weight(1f))
                     TextButton({selectDate(null)}) { Text(ui("Ver todo","Show all")) }
                 }
             } else SearchInput(query,ui("Buscar ejercicio","Search exercises")) { query=it }
             Gap(6)
             if(days.isEmpty()) Caption(if(query.isNotBlank()) ui("Sin sesiones que coincidan.","No matching workouts.") else ui("Tu primera sesión aparecerá aquí al finalizarla.","Finish a workout to see it here."))
         }
+        var precedingWeek:LocalDate?=null
         days.forEach { (day,list) ->
-            if(selected==null) item(key=day.toString()) {
-                Gap(14)
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Text(ui.date(day),style=fonts.titleMedium,color=colors.primary,fontWeight=FontWeight.SemiBold)
-                    Spacer(Modifier.width(12.dp))
-                    HorizontalDivider(Modifier.weight(1f),color=colors.outlineVariant)
+            val week=day.startOfWeek(ui.sundayFirst)
+            if(selected==null && week!=precedingWeek) {
+                precedingWeek=week
+                item(key="week-$week") {
+                    Gap(16)
+                    HorizontalDivider(thickness=2.dp,color=dataColors.plot.copy(alpha=.55f))
+                    Gap(6)
+                    Text(ui("Semana del ","Week of ")+ui.interval(week,week.plusDays(6)),
+                        Modifier.semantics { heading() },style=fonts.labelLarge,
+                        color=dataColors.plot,fontWeight=FontWeight.Bold)
                 }
+            }
+            if(selected==null) item(key=day.toString()) {
+                Gap(12)
+                Heading(ui.namedDate(day))
                 Gap(8)
             }
             items(list,key={if(selected==null) it.start else "date-${it.start}"}) { session ->
@@ -264,8 +272,8 @@ private data class Region(val key:String,val path:Path)
     val progress=if(page==1) exerciseData(selected,s,db) else null
     var byMuscle by rememberSaveable { mutableStateOf(false) }
     val today=historyToday()
-    val monday=today.with(DayOfWeek.MONDAY).minusWeeks(weeks.toLong())
-    val week=if(page==2) remember(b.history,monday) { b.history.filter { it.day in monday..monday.plusDays(6) } } else emptyList()
+    val weekStart=today.startOfWeek(ui.sundayFirst).minusWeeks(weeks.toLong())
+    val week=if(page==2) remember(b.history,weekStart) { b.history.filter { it.day in weekStart..weekStart.plusDays(6) } } else emptyList()
     val muscles=remember(week,b.catalog) { week.flatMap { r ->
         b.catalog[r.name]?.muscles.orEmpty().map { it.key to it.value*r.work.size }
     }.groupBy({it.first},{it.second}).mapValues { it.value.sum() }.filterValues { it>0 }.entries.sortedByDescending { it.value } }
@@ -294,7 +302,7 @@ private data class Region(val key:String,val path:Path)
                     item {
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                             IconButton({weeks++}) { Icon(Icons.Rounded.ChevronLeft,ui("Semana anterior","Previous week")) }
-                            Text(ui.date(monday)+" – "+ui.date(monday.plusDays(6)),Modifier.weight(1f),
+                            Text(ui.date(weekStart)+" – "+ui.date(weekStart.plusDays(6)),Modifier.weight(1f),
                                 style=fonts.titleMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                             IconButton({weeks--},enabled=weeks>0) { Icon(Icons.Rounded.ChevronRight,ui("Semana siguiente","Next week")) }
                         }
@@ -303,9 +311,9 @@ private data class Region(val key:String,val path:Path)
                         Gap()
                         if(week.isEmpty()) {
                             Caption(ui("Sin registros esta semana.","No entries this week."))
-                            val previous=b.history.filter { it.day<monday }.maxOfOrNull { it.day }
+                            val previous=b.history.filter { it.day<weekStart }.maxOfOrNull { it.day }
                             if(previous!=null) TextButton({
-                                weeks+=java.time.temporal.ChronoUnit.WEEKS.between(previous.with(DayOfWeek.MONDAY),monday).toInt()
+                                weeks+=java.time.temporal.ChronoUnit.WEEKS.between(previous.startOfWeek(ui.sundayFirst),weekStart).toInt()
                             }) { Text(ui("Ver semana anterior con registros","Show previous week with workouts")) }
                         }
                         else {
@@ -325,7 +333,7 @@ private data class Region(val key:String,val path:Path)
                                 week.groupBy { it.day }.toSortedMap(reverseOrder()).forEach { (day,list)->
                                     HorizontalDivider(color=colors.outlineVariant)
                                     Row(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f)) { Heading(ui.date(day));Caption(ui.exercises(list.distinctBy { it.name }.size)) }
+                                        Column(Modifier.weight(1f)) { Heading(ui.namedDate(day));Caption(ui.exercises(list.distinctBy { it.name }.size)) }
                                         Text(volume(list),fontWeight=FontWeight.Medium)
                                     }
                                 }
@@ -342,7 +350,7 @@ private data class Region(val key:String,val path:Path)
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                             Text(ui.name(group.key));Text(group.value.fmt().let { if(ui.english) it else it.replace('.',',') })
                         }
-                        LinearProgressIndicator({(group.value/muscles.first().value).toFloat()},Modifier.fillMaxWidth().padding(vertical=9.dp))
+                        LinearProgressIndicator({(group.value/muscles.first().value).toFloat()},Modifier.fillMaxWidth().padding(vertical=9.dp),color=dataColors.plot)
                     }
                 }
             }
@@ -478,10 +486,9 @@ private data class Region(val key:String,val path:Path)
                     Icon(Icons.Rounded.CalendarMonth,ui("Elegir fecha de pesaje","Choose weigh-in date"))
                 }
             }
-            if(weights.size>1) {
+            if(weights.isNotEmpty()) {
                 Gap(16)
-                Trend(ui("Últimos ${weights.size.coerceAtMost(30)} pesajes","Last ${weights.size.coerceAtMost(30)} weigh-ins"),
-                    weights.takeLast(30).map { Sample(date(it.at),it.kg) },showLatest=false)
+                Trend(ui("Peso corporal","Body weight"),remember(weights) { weights.map { Sample(date(it.at),it.kg,it.at) } })
             }
             if(s.local.health && s.local.healthPending>0) TextButton({scope.launch { syncWeights(db) }}) {
                 Text(ui("Reintentar envío a Health Connect","Retry Health Connect"))

@@ -2,6 +2,7 @@ package pa.gimnasio
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -75,32 +76,64 @@ internal fun sampleAt(fraction:Float,count:Int):Int {
                 }
             }
             if(points.size>1) {
-                Canvas(Modifier.fillMaxWidth().height(104.dp).padding(vertical=10.dp,horizontal=6.dp)
-                    .semantics {
-                        contentDescription="$title  $stamp  $value"
-                        customActions=listOf(
-                            CustomAccessibilityAction(ui("Registro anterior","Previous record")) {
-                                if(selected==0) false else { showValue=true;selected--;true }
-                            },
-                            CustomAccessibilityAction(ui("Registro siguiente","Next record")) {
-                                if(selected==points.lastIndex) false else { showValue=true;selected++;true }
-                            })
-                    }.pointerInput(points,title) {
-                        detectTapGestures { tap ->
-                            val next=sampleAt(tap.x/size.width.coerceAtLeast(1),points.size)
-                            showValue=showLatest || next!=selected || !showValue
-                            selected=next
+                val scale=fonts.labelSmall.copy(color=colors.onSurfaceVariant,fontFeatureSettings="tnum")
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.height(150.dp).widthIn(max=62.dp),horizontalAlignment=Alignment.End,
+                        verticalArrangement=if(high==low) Arrangement.Center else Arrangement.SpaceBetween) {
+                        fun axis(n:Double)=n.fmt().let { if(ui.english) it else it.replace('.',',') }
+                        FittedLabel(axis(high),scale)
+                        if(high!=low) {
+                            val mid=(low+high)/2
+                            if(axis(mid)!=axis(low) && axis(mid)!=axis(high)) FittedLabel(axis(mid),scale)
+                            FittedLabel(axis(low),scale)
                         }
-                    }) {
-                    val pts=points.mapIndexed { i,p ->
-                        Offset(i*size.width/points.lastIndex,size.height*(if(high==low) .5f else ((high-p.amount)/(high-low)).toFloat()))
                     }
-                    for(i in 0..2) drawLine(guide.copy(alpha=.6f),Offset(0f,size.height*i/2),Offset(size.width,size.height*i/2),1.dp.toPx())
-                    pts.zipWithNext { a,b->drawLine(ink,a,b,2.5.dp.toPx(),StrokeCap.Round) }
-                    pts.forEach { drawCircle(ink,2.5.dp.toPx(),it) }
-                    if(showValue) {
-                        val p=pts[selected]
-                        drawLine(ink.copy(alpha=.6f),Offset(p.x,0f),Offset(p.x,size.height),1.dp.toPx())
+                    Spacer(Modifier.width(6.dp))
+                    Canvas(Modifier.weight(1f).height(150.dp).padding(vertical=11.dp,horizontal=8.dp)
+                        .semantics {
+                            contentDescription="$title  $stamp  $value"
+                            customActions=listOf(
+                                CustomAccessibilityAction(ui("Registro anterior","Previous record")) {
+                                    if(selected==0) false else { showValue=true;selected--;true }
+                                },
+                                CustomAccessibilityAction(ui("Registro siguiente","Next record")) {
+                                    if(selected==points.lastIndex) false else { showValue=true;selected++;true }
+                                })
+                        }.pointerInput(points,title) {
+                            detectTapGestures { tap ->
+                                val next=sampleAt(tap.x/size.width.coerceAtLeast(1),points.size)
+                                showValue=showLatest || next!=selected || !showValue
+                                selected=next
+                            }
+                        }.pointerInput(points,title) {
+                            detectHorizontalDragGestures { change,_ ->
+                                selected=sampleAt(change.position.x/size.width.coerceAtLeast(1),points.size)
+                                showValue=true
+                            }
+                        }) {
+                        val pts=points.mapIndexed { i,p ->
+                            Offset(i*size.width/points.lastIndex,size.height*(if(high==low) .5f else ((high-p.amount)/(high-low)).toFloat()))
+                        }
+                        for(i in 0..4) {
+                            val y=size.height*i/4
+                            drawLine(guide.copy(alpha=if(i%2==0) .8f else .4f),Offset(0f,y),Offset(size.width,y),
+                                1.dp.toPx(),pathEffect=PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(),4.dp.toPx())))
+                        }
+                        val path=Path().apply {
+                            moveTo(0f,size.height)
+                            pts.forEach { lineTo(it.x,it.y) }
+                            lineTo(size.width,size.height)
+                            close()
+                        }
+                        drawPath(path,Brush.verticalGradient(listOf(ink.copy(alpha=.24f),ink.copy(alpha=.015f))))
+                        pts.zipWithNext { a,b->drawLine(ink,a,b,2.5.dp.toPx(),StrokeCap.Round) }
+                        if(pts.size<=20) pts.forEach {
+                            drawCircle(ink,3.2.dp.toPx(),it)
+                            drawCircle(surface,1.5.dp.toPx(),it)
+                        }
+                        val p=pts[if(showValue) selected else pts.lastIndex]
+                        if(showValue) drawLine(ink.copy(alpha=.55f),Offset(p.x,0f),Offset(p.x,size.height),1.dp.toPx())
+                        drawCircle(ink.copy(alpha=.18f),10.dp.toPx(),p)
                         drawCircle(surface,7.dp.toPx(),p)
                         drawCircle(ink,5.dp.toPx(),p)
                     }

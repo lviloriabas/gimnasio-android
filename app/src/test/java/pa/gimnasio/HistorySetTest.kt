@@ -74,6 +74,22 @@ class HistorySetTest {
         assertEquals("Workout",sessionName(null,free.rows,emptyMap(),Ui(true)))
     }
 
+    @Test fun importedTargetIsIndependentOfPerformedSetCount() {
+        val name="Lat pulldown"
+        val raw=snapshot(Workout(plan,start,listOf(row(name).copy(target=2))))
+        val book=imported(name to raw)
+        assertEquals(1,book.history.single().sets.size)
+        assertEquals(2,book.history.single().target)
+        assertEquals(plan,book.sessionPlans[start])
+        assertEquals(0,imported(name to "").history.single().target)
+        val legacy=JsonObject(codec.encodeToJsonElement(book).jsonObject-"sessionPlans")
+        assertTrue(codec.decodeFromJsonElement<Book>(legacy).sessionPlans.isEmpty())
+        val other=plan.copy(goals=mapOf(name to 3))
+        val mixed=imported(name to raw,name to snapshot(Workout(other,start,listOf(row(name).copy(target=3)))))
+        assertTrue(mixed.sessionPlans.isEmpty())
+        assertTrue(mixed.history.all { it.target==0 })
+    }
+
     @Test fun noGuessingOnStaleMissingOrConflictingMetadata() {
         val exercise="Lat pulldown"
         val raw=snapshot(Workout(plan,start,listOf(row(exercise))))

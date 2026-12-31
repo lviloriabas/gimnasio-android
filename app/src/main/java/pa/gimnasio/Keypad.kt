@@ -67,9 +67,34 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
     }
 }
 
+// A previous set can fill both fields only when the keypad accepts it unchanged.
+internal fun Lift.canRepeat(limit:Double?):Boolean =
+    type!="C" && !missingKg && kg.isFinite() && kg in 0.0..2000.0 &&
+        (limit==null || kg<=limit) && kg.fmt().toDouble()==kg &&
+        reps in 1.0..999.0 && reps%1==0.0
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun PreviousValue(lift:Lift,canCopy:Boolean,copied:Boolean,copy:()->Unit) {
+    val ui=LocalUi.current
+    val label=ui("Usar peso y repeticiones anteriores","Use previous weight and reps")
+    val action=if(canCopy) Modifier.clip(axControl)
+        .clickable(role=Role.Button,onClickLabel=label,onClick=copy)
+        .heightIn(min=48.dp) else Modifier
+    FlowRow(Modifier.then(action).semantics(mergeDescendants=true) {
+        if(copied) stateDescription=ui("Valores copiados","Values copied")
+    },horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.Center) {
+        Text(ui("Anterior","Previous"),style=fonts.bodyMedium,color=colors.onSurfaceVariant)
+        Text(if(lift.missingKg) ui("Sin dato","No data") else ui.load(lift),style=fonts.labelLarge)
+        Text(ui.reps(lift),style=fonts.labelLarge)
+        if(canCopy) Icon(if(copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,null,
+            Modifier.size(19.dp),tint=colors.primary)
+    }
+}
+
 @Composable fun NumberPad(
     initialKg:String,initialReps:String?=null,step:Double=0.1,limit:Double?=null,assisted:Boolean=false,
-    submit:String,save:(Double,Int?)->Unit
+    submit:String,reference:Lift?=null,clock:(@Composable ()->Unit)?=null,
+    save:(Double,Int?)->Unit
 ) {
     val ui=LocalUi.current
     val body=initialReps==null
@@ -77,6 +102,7 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
     var reps by rememberSaveable { mutableStateOf(initialReps.orEmpty()) }
     var editingKg by rememberSaveable { mutableStateOf(body || kg.isEmpty()) }
     var replace by rememberSaveable { mutableStateOf(true) }
+    var copied by remember(reference) { mutableStateOf(false) }
     val weight=validKg(kg,body)
     val count=validReps(reps)
     val current=if(editingKg) kg else reps
@@ -89,6 +115,7 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
         else -> null
     }
     fun press(key:String) {
+        copied=false
         val value=when(key) {
             "+","-" -> {
                 val jump=if(editingKg) step.takeIf { it>0 } ?: 1.0 else 1.0
@@ -125,6 +152,26 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
             Gap(4)
             Box(Modifier.width(38.dp).height(3.dp).background(if(active) tint else Color.Transparent,CircleShape))
         }
+    }
+    if(clock!=null) {
+        val compact=narrowLayout
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) {
+                if(reference!=null) {
+                    val valid=remember(reference,limit) { reference.canRepeat(limit) }
+                    PreviousValue(reference,valid,copied) {
+                        kg=reference.kg.fmt()
+                        reps=reference.reps.toInt().toString()
+                        editingKg=false
+                        replace=true
+                        copied=true
+                    }
+                }
+            }
+            if(!compact || reference==null) clock()
+        }
+        if(compact && reference!=null) Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd) { clock() }
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Readout(kg,if(assisted) ui("Asistencia (kg)","Assistance (kg)") else ui("Kilogramos","Kilograms"),true,Modifier.weight(1f))

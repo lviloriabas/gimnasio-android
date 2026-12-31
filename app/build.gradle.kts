@@ -13,8 +13,8 @@ android {
         applicationId = "pa.gimnasio.astryx"
         minSdk = 28
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.4.7-astryx"
+        versionCode = 18
+        versionName = "0.4.8"
     }
     buildFeatures { compose = true }
     buildTypes {
@@ -27,6 +27,7 @@ android {
             matchingFallbacks += "release"
         }
     }
+    buildTypes.configureEach { versionNameSuffix = "-astryx" }
     if (providers.gradleProperty("personal").orNull == "true") {
         sourceSets["debug"].assets.srcDir("src/private/assets")
         sourceSets["personal"].assets.srcDir("src/private/assets")

@@ -69,6 +69,10 @@ private data class Region(val key:String,val path:Path)
 
 @Composable fun History(s:State,db:Store,edit:(HistorySession)->Unit) {
     val ui=LocalUi.current
+    var detail by rememberSaveable { mutableStateOf<String?>(null) }
+    detail?.let { name ->
+        HistoryProgress(name,s,db) { detail=null }
+    }
     var query by rememberSaveable { mutableStateOf("") }
     val all=remember(s.history,s.logs,s.book.sessionTitles,s.local.pending) { s.workoutHistory() }
     val today=historyToday()
@@ -115,7 +119,8 @@ private data class Region(val key:String,val path:Path)
                 Gap(8)
             }
             items(list,key={if(selected==null) it.start else "date-${it.start}"}) { session ->
-                HistoryCard(session,s.catalog,query,matches,selected!=null || session.start==all.values.first().first().start) { edit(session) }
+                HistoryCard(session,s.catalog,query,matches,selected!=null || session.start==all.values.first().first().start,
+                    showProgress={detail=it}) { edit(session) }
                 Gap(8)
             }
         }
@@ -156,7 +161,7 @@ private data class Region(val key:String,val path:Path)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun HistoryCard(session:HistorySession,catalog:Map<String,Exercise>,query:String,matches:Set<String>?,latest:Boolean,edit:()->Unit) {
+@Composable private fun HistoryCard(session:HistorySession,catalog:Map<String,Exercise>,query:String,matches:Set<String>?,latest:Boolean,showProgress:(String)->Unit,edit:()->Unit) {
     val ui=LocalUi.current
     val alpha=LocalAlpha.current
     var expanded by rememberSaveable(query,latest) { mutableStateOf(latest || query.isNotBlank()) }
@@ -188,9 +193,14 @@ private data class Region(val key:String,val path:Path)
                     val stackSets=narrowLayout || rows.any { r -> r.sets.any { it.type=="C" } }
                     shown.forEach { row ->
                         HorizontalDivider(color=colors.outlineVariant)
-                        Column(Modifier.fillMaxWidth().padding(vertical=14.dp)) {
-                            Text(row.name,Modifier.semantics { heading() },fontWeight=FontWeight.SemiBold)
-                            Gap(4)
+                        Column(Modifier.fillMaxWidth().padding(bottom=14.dp)) {
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(
+                                role=Role.Button,onClickLabel=ui("Ver progreso","View progress")) { showProgress(row.name) }
+                                .heightIn(min=48.dp).padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,
+                                horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                Text(row.name,Modifier.weight(1f).semantics { heading() },fontWeight=FontWeight.SemiBold)
+                                Icon(Icons.AutoMirrored.Rounded.ShowChart,null,Modifier.size(20.dp),tint=colors.primary)
+                            }
                             val sets=remember(row,ui) { row.historySets(ui) }
                             sets.forEachIndexed { i,set ->
                                 session.switchTime(row,i)?.let { duration ->
@@ -221,6 +231,30 @@ private data class Region(val key:String,val path:Path)
     }
 }
 
+@Composable private fun exerciseData(name:String,s:State,db:Store):ExerciseProgress?=key(name) {
+    val assisted=s.catalog[name]?.assisted==true
+    val result by produceState<ExerciseProgress?>(null,name,s.history,assisted) {
+        value=withContext(Dispatchers.Default) { ExerciseProgress(db.progress(name),assisted) }
+    }
+    result
+}
+
+// Keep the history query, scroll position and the main Progress tab independent.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun HistoryProgress(name:String,s:State,db:Store,close:()->Unit) {
+    val ui=LocalUi.current
+    val progress=exerciseData(name,s,db)
+    ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)) {
+        Row(Modifier.fillMaxWidth().padding(start=20.dp,end=8.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {
+            Text(name,Modifier.weight(1f),style=fonts.titleLarge,fontWeight=FontWeight.Bold)
+            IconButton(close) { Icon(Icons.Rounded.Close,ui("Cerrar","Close")) }
+        }
+        LazyColumn(Modifier.fillMaxWidth(),contentPadding=PaddingValues(start=20.dp,end=20.dp,bottom=24.dp)) {
+            exerciseReport(progress,ui)
+        }
+    }
+}
+
 @Composable fun Progress(s:State,db:Store) {
     val ui=LocalUi.current
     val b=s.visible
@@ -229,12 +263,7 @@ private data class Region(val key:String,val path:Path)
     var picker by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableIntStateOf(0) }
     var weeks by rememberSaveable { mutableIntStateOf(0) }
-    val progress=if(page!=0) null else key(selected) {
-        val result by produceState<ExerciseProgress?>(null,selected,b.history,b.catalog[selected]?.assisted) {
-            value=ExerciseProgress(db.progress(selected),b.catalog[selected]?.assisted==true)
-        }
-        result
-    }
+    val progress=if(page==0) exerciseData(selected,s,db) else null
     val monday=historyToday().with(DayOfWeek.MONDAY).minusWeeks(weeks.toLong())
     val week=remember(b,monday) { b.history.filter { it.day in monday..monday.plusDays(6) } }
     val muscles=remember(week) { week.flatMap { r ->
@@ -242,15 +271,16 @@ private data class Region(val key:String,val path:Path)
     }.groupBy({it.first},{it.second}).mapValues { it.value.sum() }.filterValues { it>0 }.entries.sortedByDescending { it.value } }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp,vertical=6.dp)) {
         item {
-            Choices(listOf(ui("Ejercicio","Exercise"),ui("Semana","Week"),ui("Músculos","Muscles")),page) { page=it }
+            Choices(listOf(ui("Ejercicio","Exercise"),ui("Semana","Week"),ui("Músculos","Muscles")),page,fitLabels=true) { page=it }
             Gap()
         }
         if(page==0) {
             item {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { picker=true }.heightIn(min=52.dp),
                     verticalAlignment=Alignment.CenterVertically) {
-                    ExerciseThumbnail(selected)
-                    Text(selected,Modifier.weight(1f),style=fonts.titleLarge,fontWeight=FontWeight.Bold)
+                    val compact=narrowLayout
+                    if(!compact) ExerciseThumbnail(selected)
+                    Text(selected,Modifier.weight(1f),style=if(compact) fonts.titleMedium else fonts.titleLarge,fontWeight=FontWeight.Bold)
                     Icon(Icons.Rounded.ExpandMore,ui("Elegir ejercicio","Choose exercise"))
                 }
                 Gap(6)

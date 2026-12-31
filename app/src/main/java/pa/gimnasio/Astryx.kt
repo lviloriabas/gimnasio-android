@@ -80,8 +80,8 @@ internal val astryxType by lazy {
                 Spacer(Modifier.height(8.dp))
                 Icon(icons[i],null,tint=tint,modifier=Modifier.size(23.dp))
                 Spacer(Modifier.height(3.dp))
-                Text(title,color=tint,textAlign=TextAlign.Center,style=astryxType.labelMedium,
-                    fontWeight=if(selected) FontWeight.Bold else FontWeight.Medium)
+                FittedLabel(title,astryxType.labelMedium.copy(color=tint,textAlign=TextAlign.Center,
+                    fontWeight=if(selected) FontWeight.Bold else FontWeight.Medium))
             }
         }
     }

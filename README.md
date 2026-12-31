@@ -4,6 +4,15 @@ Aplicación nativa en Kotlin, Jetpack Compose y Material 3. Compatible desde And
 
 ## Probar sin instalar cada versión en el celular
 
+En esta PC puedes abrir cualquiera de las dos variantes sin cambiar de rama. Los dos archivos CMD están en la carpeta del proyecto junto a sus APK locales. Las APK se excluyen de Git.
+
+| Abrir con doble clic | APK local | Variante |
+| --- | --- | --- |
+| `run-emulator.cmd` | `gym-tracker.apk` | Gym Tracker con Material 3 |
+| `run-astryx.cmd` | `gym-tracker-astryx.apk` | Vista previa Astryx con Figtree y datos de ejemplo |
+
+Ambas usan el mismo emulador Gym y paquetes distintos. Puedes alternar entre ellas sin cerrar Android. Astryx no accede a Internet ni a Health Connect. Su lanzador verifica el identificador de la APK y avisa si su versión es anterior a la del proyecto. Para renovar la vista previa, integra `main` en `design/astryx` en otra carpeta de trabajo, ejecuta `.\build.ps1` allí y copia únicamente `gym-tracker-astryx.apk` a esta carpeta.
+
 1. En la PC de desarrollo, abre `run-emulator.cmd` desde el Explorador de archivos. Se abrirá una ventana de Android con la última `gym-tracker.apk` compilada. Espera al arranque de Android la primera vez.
 2. Deja la ventana abierta. Tras compilar una versión nueva, vuelve a ejecutar el mismo archivo. El lanzador actualiza la app en el dispositivo virtual Gym del puerto 5580. No selecciona teléfonos conectados por USB.
 3. Usa la ventana para probar la interfaz. El emulador arranca con una copia temporal del perfil de pruebas. Puede mostrar registros de ejemplo. Al cerrar la ventana se descartan los cambios de esa ejecución. Este perfil carece de Google Play Services. Para validar el envío a Google, usa un dispositivo compatible y una copia de la hoja.

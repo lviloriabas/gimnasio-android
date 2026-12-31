@@ -125,9 +125,11 @@ internal fun State.correctSession(edit:SessionRevision,at:Long=now(),recovery:Se
         val original=log?.events?.find { it.exercise==event.exercise && it.saved==event.saved-(edit.to-edit.from) }
         if(original!=null && original.opened>0) event.copy(opened=original.opened+edit.to-edit.from) else event
     }
-    val saved=recovery ?: SessionLog(edit.to,title,events)
+    val prescription=log?.prescription ?: book.sessionPlans[edit.from] ?:
+        local.pending.lastOrNull { it.session?.start==edit.from }?.session?.plan
+    val saved=recovery ?: SessionLog(edit.to,title,events,prescription)
     val trash=if(edit.removesSets && recovery==null) listOf(DeletedRecord(removedAt=at,session=edit,
-        log=log ?: SessionLog(edit.from,title,edit.before.events())))+local.trash else local.trash
+        log=log ?: SessionLog(edit.from,title,edit.before.events(),prescription)))+local.trash else local.trash
     val (owned,shared)=edit.after.partition { it.name in local.customExercises }
     val before=edit.before.filterNot { it.name in local.customExercises }
     val personal=if(owned.isEmpty()) local.personalRows else local.personalRows.filterNot { it.start==edit.from }+owned

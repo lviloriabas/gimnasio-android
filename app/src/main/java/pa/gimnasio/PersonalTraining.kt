@@ -27,7 +27,7 @@ internal fun State.finishWorkout():State {
     val days=plans().filter { it.routine==draft.plan.routine }
     val index=days.indexOfFirst { it.key()==draft.plan.key() }
     val w=draft.forHistory(days.getOrNull(index))
-    val log=SessionLog(w.start,w.plan.title,w.rows.events())
+    val log=SessionLog(w.start,w.plan.title,w.rows.events(),w.plan.takeIf { it.day.isNotBlank() })
     val next=if(w.plan.day.isBlank()) local.selectedPlan
         else if(index>=0 && local.selectedPlan.isNotBlank()) days[(index+1)%days.size].key() else ""
     val (privateRows,shared)=w.rows.partition { it.name in local.customExercises }

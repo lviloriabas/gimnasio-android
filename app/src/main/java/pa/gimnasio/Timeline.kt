@@ -1,11 +1,12 @@
 package pa.gimnasio
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
 import java.time.LocalDate
 
 // Open and save are observations, not guesses about when a repetition began.
 @Serializable data class SetEvent(val exercise:String,val index:Int,val opened:Long,val saved:Long)
-@Serializable data class SessionLog(val start:Long,val plan:String,val events:List<SetEvent>)
+@Serializable data class SessionLog(val start:Long,val plan:String,val events:List<SetEvent>,val prescription:Plan?=null)
 fun List<Entry>.events()=flatMap { row ->
     row.sets.mapIndexedNotNull { i,lift ->
         if(lift.at<=0) null else SetEvent(row.name,i,lift.openedAt,lift.at)
@@ -33,14 +34,31 @@ data class HistorySession(val start:Long,val title:String?,val rows:List<Entry>,
     }
 }
 // A forgotten or stale BA cell must never rename an unrelated workout.
-@Serializable private data class CapturedDay(val version:Int,val ejercicio:String,val fecha:String,val dia:String?=null)
+@Serializable internal data class CapturedDay(val version:Int,val ejercicio:String,val fecha:String,val dia:String?=null,
+    val rutina:String?=null,val series:Int?=null,val objetivos:JsonElement?=null) {
+    val title get()=dia?.trim()?.let(::planTitle)?.takeIf { it.isNotBlank() }
+    fun prescription():Plan? {
+        if(rutina.isNullOrBlank() || dia.isNullOrBlank() || series==null || series !in 1..8) return null
+        val goals=linkedMapOf<String,Int>()
+        for(element in objetivos as? JsonArray ?: return null) {
+            val pair=element as? JsonArray ?: return null
+            if(pair.size!=2) return null
+            val name=(pair[0] as? JsonPrimitive)?.contentOrNull ?: return null
+            val n=(pair[1] as? JsonPrimitive)?.intOrNull ?: return null
+            if(name.isBlank() || n !in 1..8 || goals.put(name,n)!=null) return null
+        }
+        return if(goals[ejercicio]==series) Plan(rutina,dia,goals) else null
+    }
+}
 
-internal fun capturedTitle(raw:String?,exercise:String,start:Long):String? {
+internal fun capturedDay(raw:String?,exercise:String,start:Long):CapturedDay? {
     if(raw.isNullOrBlank() || raw.length>50000) return null
     val captured=try { codec.decodeFromString<CapturedDay>(raw) } catch(_:IllegalArgumentException) { return null }
     if(captured.version!=1 || captured.ejercicio!=exercise || captured.fecha!=date(start).toString()) return null
-    return captured.dia?.trim()?.let(::planTitle)?.takeIf { it.isNotBlank() }
+    return captured
 }
+
+internal fun capturedTitle(raw:String?,exercise:String,start:Long)=capturedDay(raw,exercise,start)?.title
 
 // Extras don't replace the chosen name. A workout built entirely from extras is unplanned.
 internal fun Workout.forHistory(original:Plan?):Workout {

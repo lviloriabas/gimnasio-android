@@ -261,80 +261,90 @@ private data class Region(val key:String,val path:Path)
     var picker by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableIntStateOf(0) }
     var weeks by rememberSaveable { mutableIntStateOf(0) }
-    val progress=if(page==0) exerciseData(selected,s,db) else null
-    val monday=historyToday().with(DayOfWeek.MONDAY).minusWeeks(weeks.toLong())
-    val week=remember(b,monday) { b.history.filter { it.day in monday..monday.plusDays(6) } }
-    val muscles=remember(week) { week.flatMap { r ->
+    val progress=if(page==1) exerciseData(selected,s,db) else null
+    var byMuscle by rememberSaveable { mutableStateOf(false) }
+    val today=historyToday()
+    val monday=today.with(DayOfWeek.MONDAY).minusWeeks(weeks.toLong())
+    val week=if(page==2) remember(b.history,monday) { b.history.filter { it.day in monday..monday.plusDays(6) } } else emptyList()
+    val muscles=remember(week,b.catalog) { week.flatMap { r ->
         b.catalog[r.name]?.muscles.orEmpty().map { it.key to it.value*r.work.size }
     }.groupBy({it.first},{it.second}).mapValues { it.value.sum() }.filterValues { it>0 }.entries.sortedByDescending { it.value } }
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp,vertical=6.dp)) {
-        item {
-            Choices(listOf(ui("Ejercicio","Exercise"),ui("Semana","Week"),ui("Músculos","Muscles")),page,fitLabels=true) { page=it }
-            Gap()
-        }
-        if(page==0) {
-            item {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { picker=true }.heightIn(min=52.dp),
-                    verticalAlignment=Alignment.CenterVertically) {
-                    val compact=narrowLayout
-                    if(!compact) ExerciseThumbnail(selected)
-                    Text(selected,Modifier.weight(1f),style=if(compact) fonts.titleMedium else fonts.titleLarge,fontWeight=FontWeight.Bold)
-                    Icon(Icons.Rounded.ExpandMore,ui("Elegir ejercicio","Choose exercise"))
-                }
-                Gap(6)
-            }
-            exerciseReport(progress,ui)
-        } else {
-            item {
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-                    IconButton({weeks++}) { Icon(Icons.Rounded.ChevronLeft,ui("Semana anterior","Previous week")) }
-                    Text(ui.date(monday)+" – "+ui.date(monday.plusDays(6)),Modifier.weight(1f),
-                        style=fonts.titleMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-                    IconButton({weeks--},enabled=weeks>0) { Icon(Icons.Rounded.ChevronRight,ui("Semana siguiente","Next week")) }
-                }
-                Gap()
-                if(week.isEmpty()) {
-                    Caption(ui("Sin registros esta semana.","No entries this week."))
-                    val previous=b.history.filter { it.day<monday }.maxOfOrNull { it.day }
-                    if(previous!=null) TextButton({
-                        weeks+=java.time.temporal.ChronoUnit.WEEKS.between(previous.with(DayOfWeek.MONDAY),monday).toInt()
-                    }) { Text(ui("Ver semana anterior con registros","Show previous week with workouts")) }
-                }
-                else {
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                        Stat(ui("Días con series","Days logged"),week.map { it.day }.distinct().size.toString(),Modifier.weight(1f))
-                        Stat(ui("Series de trabajo","Working sets"),week.sumOf { it.work.size }.toString(),Modifier.weight(1f))
+    Column(Modifier.fillMaxSize().padding(horizontal=20.dp)) {
+        Gap(6)
+        Choices(listOf(ui("Rutina","Routine"),ui("Ejercicio","Exercise"),ui("Semana","Week")),page,fitLabels=true) { page=it }
+        Gap(8)
+        if(page==0) RoutineReport(s,today) { key ->
+            db.edit { it.copy(progressExercise=key) }
+            page=1
+        } else key(page) {
+            LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=22.dp)) {
+                if(page==1) {
+                    item {
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { picker=true }.heightIn(min=52.dp),
+                            verticalAlignment=Alignment.CenterVertically) {
+                            val compact=narrowLayout
+                            if(!compact) ExerciseThumbnail(selected)
+                            Text(selected,Modifier.weight(1f),style=if(compact) fonts.titleMedium else fonts.titleLarge,fontWeight=FontWeight.Bold)
+                            Icon(Icons.Rounded.ExpandMore,ui("Elegir ejercicio","Choose exercise"))
+                        }
+                        Gap(6)
                     }
-                    Gap()
-                    if(page==1) {
-                        fun volume(rows:List<Entry>)=rows.knownVolume(b.catalog)?.let { ui.kg(it)+" kg" }
-                            ?: ui("Sin datos","No data")
-                        DataRow(ui("Volumen con carga","Loaded volume"),volume(week))
-                        Gap(4)
-                        Caption(ui("Solo series de trabajo con peso registrado y sin asistencia.",
-                            "Only unassisted working sets with recorded weight."))
-                        Gap(20)
-                        week.groupBy { it.day }.toSortedMap(reverseOrder()).forEach { (day,list)->
-                            HorizontalDivider(color=colors.outlineVariant)
-                            Row(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) { Heading(ui.date(day));Caption(ui.exercises(list.distinctBy { it.name }.size)) }
-                                Text(volume(list),fontWeight=FontWeight.Medium)
+                    exerciseReport(progress,ui)
+                } else {
+                    item {
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+                            IconButton({weeks++}) { Icon(Icons.Rounded.ChevronLeft,ui("Semana anterior","Previous week")) }
+                            Text(ui.date(monday)+" – "+ui.date(monday.plusDays(6)),Modifier.weight(1f),
+                                style=fonts.titleMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                            IconButton({weeks--},enabled=weeks>0) { Icon(Icons.Rounded.ChevronRight,ui("Semana siguiente","Next week")) }
+                        }
+                        Gap()
+                        Choices(listOf(ui("Resumen","Summary"),ui("Músculos","Muscles")),if(byMuscle) 1 else 0,true) { byMuscle=it==1 }
+                        Gap()
+                        if(week.isEmpty()) {
+                            Caption(ui("Sin registros esta semana.","No entries this week."))
+                            val previous=b.history.filter { it.day<monday }.maxOfOrNull { it.day }
+                            if(previous!=null) TextButton({
+                                weeks+=java.time.temporal.ChronoUnit.WEEKS.between(previous.with(DayOfWeek.MONDAY),monday).toInt()
+                            }) { Text(ui("Ver semana anterior con registros","Show previous week with workouts")) }
+                        }
+                        else {
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                                Stat(ui("Días con series","Days logged"),week.map { it.day }.distinct().size.toString(),Modifier.weight(1f))
+                                Stat(ui("Series de trabajo","Working sets"),week.sumOf { it.work.size }.toString(),Modifier.weight(1f))
+                            }
+                            Gap()
+                            if(!byMuscle) {
+                                fun volume(rows:List<Entry>)=rows.knownVolume(b.catalog)?.let { ui.kg(it)+" kg" }
+                                    ?: ui("Sin datos","No data")
+                                DataRow(ui("Volumen con carga","Loaded volume"),volume(week))
+                                Gap(4)
+                                Caption(ui("Solo series de trabajo con peso registrado y sin asistencia.",
+                                    "Only unassisted working sets with recorded weight."))
+                                Gap(20)
+                                week.groupBy { it.day }.toSortedMap(reverseOrder()).forEach { (day,list)->
+                                    HorizontalDivider(color=colors.outlineVariant)
+                                    Row(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) { Heading(ui.date(day));Caption(ui.exercises(list.distinctBy { it.name }.size)) }
+                                        Text(volume(list),fontWeight=FontWeight.Medium)
+                                    }
+                                }
+                            } else if(muscles.isEmpty()) Caption(ui("Sin series de trabajo asignadas.","No assigned working sets."))
+                            else {
+                                Anatomy(muscles.associate { it.key to it.value/muscles.first().value },Modifier.fillMaxWidth().height(206.dp))
+                                Heading(ui("Series equivalentes","Equivalent sets"))
+                                Caption(ui("Incluyen el aporte parcial de cada músculo según Ejercicios.","Includes partial contributions from each muscle."))
+                                Gap()
                             }
                         }
-                    } else if(muscles.isEmpty()) Caption(ui("Sin series de trabajo asignadas.","No assigned working sets."))
-                    else {
-                        Anatomy(muscles.associate { it.key to it.value/muscles.first().value },Modifier.fillMaxWidth().height(206.dp))
-                        Heading(ui("Series equivalentes","Equivalent sets"))
-                        Caption(ui("Incluyen el aporte parcial de cada músculo según Ejercicios.","Includes partial contributions from each muscle."))
-                        Gap()
+                    }
+                    if(byMuscle) items(muscles) { group->
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                            Text(ui.name(group.key));Text(group.value.fmt().let { if(ui.english) it else it.replace('.',',') })
+                        }
+                        LinearProgressIndicator({(group.value/muscles.first().value).toFloat()},Modifier.fillMaxWidth().padding(vertical=9.dp))
                     }
                 }
-            }
-            if(page==2) items(muscles) { group->
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                    Text(ui.name(group.key));Text(group.value.fmt().let { if(ui.english) it else it.replace('.',',') })
-                }
-                LinearProgressIndicator({(group.value/muscles.first().value).toFloat()},Modifier.fillMaxWidth().padding(vertical=9.dp))
             }
         }
     }

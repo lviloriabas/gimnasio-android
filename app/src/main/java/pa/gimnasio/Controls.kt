@@ -16,10 +16,17 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
-@Composable internal fun Choices(labels:List<String>,active:Int,onSelect:(Int)->Unit) {
+// Fit short, fixed labels only when the scaled Material style would break a word.
+@Composable internal fun FittedLabel(text:String,style:androidx.compose.ui.text.TextStyle) {
+    androidx.compose.foundation.text.BasicText(text,maxLines=1,style=style,
+        autoSize=androidx.compose.foundation.text.TextAutoSize.StepBased(8.sp,style.fontSize,.5.sp))
+}
+
+@Composable internal fun Choices(labels:List<String>,active:Int,fitLabels:Boolean=false,onSelect:(Int)->Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val compact=maxWidth.value/LocalDensity.current.fontScale < labels.size*70
+        val compact=!fitLabels && maxWidth.value/LocalDensity.current.fontScale < labels.size*70
         val strip=if(compact) Modifier.horizontalScroll(rememberScrollState()) else Modifier
         Row(Modifier.fillMaxWidth().selectableGroup().then(strip),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
             labels.forEachIndexed { i,label ->
@@ -32,9 +39,10 @@ import androidx.compose.ui.unit.dp
                     .selectable(checked,role=Role.RadioButton) { if(!checked) onSelect(i) }
                     .heightIn(min=48.dp).padding(horizontal=if(compact) 12.dp else 3.dp,vertical=6.dp),
                     contentAlignment=Alignment.Center) {
-                    Text(label,style=fonts.labelLarge,textAlign=TextAlign.Center,
+                    val style=fonts.labelLarge.copy(textAlign=TextAlign.Center,
                         fontWeight=if(checked) FontWeight.Bold else FontWeight.Medium,
                         color=if(checked) colors.onPrimaryContainer else colors.onSurfaceVariant)
+                    if(fitLabels) FittedLabel(label,style) else Text(label,style=style)
                 }
             }
         }

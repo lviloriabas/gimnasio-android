@@ -32,83 +32,109 @@ private fun Measure.explain(ui:Ui,assisted:Boolean)=when(this) {
         "Estimated load for one rep based on weight and reps. This is a prediction.")
 }
 
-@Composable private fun Comparison(data:ExerciseProgress) {
+@Composable private fun MetricLine(
+    label:String,value:MetricValue,metric:Measure,sameDay:Boolean,highlight:Boolean,record:Boolean
+) {
     val ui=LocalUi.current
-    val last=data.sessions.last()
-    val previous=data.sessions.getOrNull(data.sessions.lastIndex-1)
-    val recent=last.top(data.assisted,data.byReps)
-    val before=previous?.top(data.assisted,data.byReps)
-    val best=data.record?.first?.start
-    val compact=narrowLayout
-    val title=when {
-        data.byReps -> ui("Más repeticiones en una serie","Most reps in a set")
-        data.assisted -> ui("Menor asistencia","Least assistance")
-        else -> ui("Serie más pesada","Heaviest set")
-    }
-    @Composable fun Line(label:String,session:ProgressSession,lift:Lift?,highlight:Boolean=false) {
-        val sameDay=data.sessions.count { it.day==session.day }>1
-        Row(Modifier.fillMaxWidth().padding(vertical=7.dp).semantics(mergeDescendants=true) {},
-            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1.5f)) {
-                Text(label,style=fonts.labelLarge,color=if(highlight) colors.primary else colors.onSurface)
-                if(best==session.start && (session==last || session==previous)) {
-                    Text(ui("Récord","Record"),style=fonts.labelSmall,color=colors.primary)
-                }
-                Text(ui.date(session.day)+if(sameDay) "  "+clock(session.start) else "",style=fonts.bodySmall,color=colors.onSurfaceVariant)
-            }
-            if(lift==null) {
-                Caption(if(session.work.isEmpty()) ui("Solo calentamiento","Warm-up only")
-                    else ui("Sin peso anotado","No weight recorded"))
-            } else {
-                if(!data.byReps) Text(ui.load(lift),style=if(highlight && !compact) fonts.titleLarge else fonts.titleMedium,
-                    fontWeight=FontWeight.SemiBold,color=if(highlight) colors.primary else colors.onSurface)
-                Text(ui.reps(lift),style=fonts.bodyMedium,modifier=Modifier.widthIn(min=if(compact) 48.dp else 66.dp),
-                    textAlign=androidx.compose.ui.text.style.TextAlign.End)
-            }
+    val lift=value.lift
+    val stamp=ui.date(value.session.day)+if(sameDay) "  "+clock(value.session.start) else ""
+    val amount=if(metric==Measure.REPS) ui.totalReps(value.amount) else ui.kg(value.amount)+" kg"
+    val ink=if(highlight) colors.primary else colors.onSurface
+    val stacked=narrowLayout
+
+    @Composable fun Label(modifier:Modifier) {
+        Column(modifier) {
+            Text(label,style=fonts.labelLarge,color=ink)
+            if(record) Text(ui("Récord","Record"),style=fonts.labelMedium,color=colors.primary)
+            if(stacked) {
+                val dateStyle=fonts.bodySmall.copy(color=colors.onSurfaceVariant)
+                FittedLabel(ui.date(value.session.day),dateStyle)
+                if(sameDay) Text(clock(value.session.start),style=dateStyle)
+            } else Text(stamp,style=fonts.bodySmall,color=colors.onSurfaceVariant)
         }
     }
-    Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainer) {
-        Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=14.dp)) {
-            Heading(title)
-            Gap(4)
-            Line(ui("Última sesión","Latest"),last,recent,true)
-            if(previous!=null) Line(ui("Anterior","Previous"),previous,before)
-            data.record?.takeUnless { it.first.start==last.start || it.first.start==previous?.start }?.let { (session,lift) -> Line(ui("Récord","Record"),session,lift) }
-            if(recent!=null && before!=null) {
-                val kg=recent.kg-before.kg
-                val reps=recent.reps-before.reps
-                val changes=listOfNotNull(
-                    if(!data.byReps && kotlin.math.abs(kg)>=.05) ui.signed(kg)+" kg" else null,
-                    if(kotlin.math.abs(reps)>=.05) ui.signed(reps,true)+(if(kotlin.math.abs(reps)==1.0) " rep" else " reps") else null)
-                HorizontalDivider(Modifier.padding(vertical=9.dp),color=colors.outlineVariant)
-                if(changes.isEmpty()) Caption(ui("Igual que en la sesión anterior","Same as the previous workout"))
-                else DataRow(ui("Cambio","Change"),changes.joinToString("    "))
-            } else if(previous==null) Caption(ui("Podrás comparar tras otra sesión.","Log another workout to compare."))
-        }
+    @Composable fun Figures() {
+        Text(amount,style=if(highlight && !stacked) fonts.titleLarge else fonts.titleMedium,
+            fontWeight=FontWeight.SemiBold,color=ink,textAlign=androidx.compose.ui.text.style.TextAlign.End)
+        if(lift!=null) Text(ui.reps(lift),style=fonts.bodyMedium,modifier=Modifier.widthIn(min=68.dp),
+            textAlign=androidx.compose.ui.text.style.TextAlign.End)
+    }
+    val line=Modifier.fillMaxWidth().padding(vertical=6.dp).semantics(mergeDescendants=true) {}
+    Row(line,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        Label(Modifier.weight(1f))
+        if(stacked) Column(Modifier.weight(1.1f),horizontalAlignment=Alignment.End) { Figures() }
+        else Figures()
     }
 }
 
-@Composable private fun ExerciseTrend(data:ExerciseProgress) {
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun FlowRowFigures(content:@Composable ()->Unit) {
+    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp,Alignment.End)) { content() }
+}
+
+@Composable private fun Change(summary:MetricSummary) {
+    val ui=LocalUi.current
+    val previous=summary.previous ?: return
+    val recent=summary.latest
+    val reps=summary.metric==Measure.REPS
+    // Match the displayed precision when subtracting two estimates.
+    val delta=recent.amount.fmt().toDouble()-previous.amount.fmt().toDouble()
+    val repDelta=if(recent.lift!=null && previous.lift!=null) recent.lift.reps-previous.lift.reps else 0.0
+    val changes=listOfNotNull(
+        if(kotlin.math.abs(delta)<.05) null else if(reps) ui.totalReps(delta,true) else ui.signed(delta)+" kg",
+        if(kotlin.math.abs(repDelta)>=.05) ui.totalReps(repDelta,true) else null)
+    HorizontalDivider(Modifier.padding(vertical=8.dp),color=colors.outlineVariant)
+    if(changes.isEmpty()) Caption(ui("Sin cambios","No change"))
+    else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Caption(ui("Cambio","Change"))
+        Spacer(Modifier.width(12.dp))
+        FlowRowFigures { changes.forEach { Text(it,style=fonts.labelLarge) } }
+    }
+}
+
+@Composable private fun Comparison(data:ExerciseProgress) {
     val ui=LocalUi.current
     val options=data.measures
-    if(options.isEmpty()) return
+    if(options.isEmpty()) {
+        Caption(ui("Solo hay series de calentamiento.","Only warm-up sets recorded."))
+        return
+    }
     var choice by rememberSaveable { mutableStateOf(options.first()) }
     var menu by rememberSaveable { mutableStateOf(false) }
     val active=choice.takeIf { it in options } ?: options.first()
-    val points=remember(data,active) { data.points(active) }
-    Gap(12)
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Heading(ui("Evolución","Trend"),Modifier.weight(1f))
-        TextButton({menu=true},modifier=Modifier.heightIn(min=48.dp)) {
-            Text(active.title(ui,data.assisted))
-            Icon(Icons.Rounded.ExpandMore,ui("Cambiar métrica","Change metric"),Modifier.size(20.dp))
+    val summary=remember(data,active) { data.summary(active) } ?: return
+    val latest=summary.latest
+    val previous=summary.previous
+    val best=summary.best
+    val title=active.title(ui,data.assisted)
+    Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainer) {
+        Column(Modifier.fillMaxWidth().padding(start=16.dp,end=16.dp,top=6.dp,bottom=14.dp)) {
+            if(options.size>1) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(
+                    role=Role.Button,onClickLabel=ui("Cambiar métrica","Change metric")) { menu=true }
+                    .heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Heading(title,Modifier.weight(1f))
+                    Icon(Icons.Rounded.ExpandMore,null,tint=colors.primary)
+                }
+            } else Heading(title,Modifier.padding(vertical=10.dp))
+            MetricLine(if(latest.session!=data.sessions.last()) ui("Último dato","Last recorded")
+                else if(narrowLayout) ui("Última","Latest") else ui("Última sesión","Latest workout"),latest,active,latest.session.day in data.repeatedDays,true,
+                latest==best && previous!=null)
+            if(previous!=null) MetricLine(ui("Anterior","Previous"),previous,active,
+                previous.session.day in data.repeatedDays,false,previous==best)
+            if(best!=latest && best!=previous) MetricLine(ui("Récord","Record"),best,active,
+                best.session.day in data.repeatedDays,false,false)
+            Change(summary)
         }
     }
+    val points=summary.points
     if(points.size>1) {
-        Trend(ui("Últimas ${points.size} sesiones","Last ${points.size} workouts"),points,
-            showLatest=false,reps=active==Measure.REPS)
-    } else DataRow(ui.date(points.single().day),
-        if(active==Measure.REPS) ui.signed(points.single().amount,true).removePrefix("+")+" reps" else ui.kg(points.single().amount)+" kg")
+        Gap(12)
+        key(active) {
+            Trend(ui("Últimas ${points.size} sesiones","Last ${points.size} workouts"),points,
+                showLatest=false,reps=active==Measure.REPS)
+        }
+    }
     if(menu) Sheet({menu=false}) {
         Heading(ui("Qué quieres comparar","Choose a metric"))
         Caption(ui("Solo se usan series de trabajo. Si hay empate en peso, se elige la serie con más repeticiones.",
@@ -139,14 +165,12 @@ internal fun LazyListScope.exerciseReport(progress:ExerciseProgress?,ui:Ui) {
     }
     item {
         Comparison(progress)
-        if(progress.sessions.size>1) ExerciseTrend(progress)
         Gap(20)
         Heading(ui("Series por sesión","Sets by workout"))
     }
-    val repeats=progress.sessions.groupingBy { it.day }.eachCount()
     items(progress.sessions.asReversed(),key={it.start}) { session ->
         Gap(14)
-        val stamp=ui.date(session.day)+if(repeats.getValue(session.day)>1) "  "+clock(session.start) else ""
+        val stamp=ui.date(session.day)+if(session.day in progress.repeatedDays) "  "+clock(session.start) else ""
         DataRow(stamp,ui.sets(session.sets.size))
         Gap(6)
         val multi=session.sets.first().source!=session.sets.last().source

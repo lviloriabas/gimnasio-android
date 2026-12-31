@@ -278,7 +278,9 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
                 if(page==0 && draft!=null) SessionBar(draft,s,{discard=true}) { finish=true }
                 NavigationBar {
                     pages.forEachIndexed { i,t ->
-                        NavigationBarItem(page==i,{page=i},{Icon(icons[i],null)},label={Text(t)})
+                        NavigationBarItem(page==i,{page=i},{Icon(icons[i],null)},label={
+                            FittedLabel(t,fonts.labelMedium.copy(color=LocalContentColor.current))
+                        })
                     }
                 }
             }

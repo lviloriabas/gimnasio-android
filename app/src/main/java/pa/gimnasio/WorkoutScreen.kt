@@ -245,7 +245,17 @@ import kotlinx.coroutines.*
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+// Keep the one-second state read local to the timer, away from the keypad.
+@Composable private fun SetClock(started:Long,lastTime:Long,rest:Int) {
+    val ui=LocalUi.current
+    var tick by remember { mutableLongStateOf(now()) }
+    LaunchedEffect(Unit) { while(true) { tick=now();delay(1000) } }
+    val remaining=if(lastTime>0 && rest>0) rest-(tick-lastTime).coerceAtLeast(0)/1000 else 0L
+    val time=if(remaining>0) ui("Descanso  ","Rest  ")+elapsed(remaining)
+        else elapsed((tick-started).coerceAtLeast(0)/1000)
+    Text(time,color=colors.primary,style=fonts.labelLarge.copy(fontFeatureSettings="tnum"))
+}
+
 @Composable fun SetEditor(row:Entry,ex:Exercise,last:Entry?,remote:Boolean,note:String?,timer:Boolean,started:Long,remove:()->Unit,save:(Int,Lift?)->Unit) {
     val ui=LocalUi.current
     var edit by rememberSaveable(row.sets) { mutableStateOf<Int?>(null) }
@@ -255,10 +265,6 @@ import kotlinx.coroutines.*
     val previous=row.sets.getOrNull(index)
     val reference=last?.work?.getOrNull(index)
     val suggestion=previous?.kg ?: row.sets.lastOrNull()?.kg ?: ex.suggested(last,index,remote)
-    var tick by remember { mutableLongStateOf(now()) }
-    val lastTime=row.sets.lastOrNull()?.at ?: 0L
-    val remaining=ex.rest-(tick-lastTime)/1000
-    LaunchedEffect(started) { while(true) { tick=now();delay(1000) } }
     Row(verticalAlignment=Alignment.CenterVertically) {
         Text(ex.name,Modifier.weight(1f),style=fonts.titleLarge,fontWeight=FontWeight.Bold)
         IconButton(remove) { Icon(Icons.Rounded.DeleteOutline,ui("Quitar ejercicio","Remove exercise")) }
@@ -296,23 +302,12 @@ import kotlinx.coroutines.*
         }
     }
     if(index>=ex.maxSets) { Caption(ui("Toca una serie para corregirla.","Tap a set to edit it."));return }
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-        FlowRow(Modifier.weight(1f).padding(end=8.dp).semantics(mergeDescendants=true) {},
-            horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            if(reference!=null) {
-                Caption(ui("Anterior","Previous"))
-                Text(ui.load(reference),style=fonts.labelLarge)
-                Text(ui.reps(reference),style=fonts.labelLarge)
-            }
-        }
-        val time=if(timer && remaining>0) ui("Descanso  ","Rest  ")+elapsed(remaining)
-            else elapsed((tick-started)/1000)
-        Text(time,color=colors.primary,style=fonts.labelLarge.copy(fontFeatureSettings="tnum"))
-    }
     key(index,row.sets.size) {
         val reps=previous?.reps ?: reference?.reps ?: row.sets.lastOrNull()?.reps
         NumberPad(suggestion?.fmt().orEmpty(),reps?.takeIf { it%1==0.0 }?.fmt().orEmpty(),ex.step,ex.limit,ex.assisted,
-            if(edit==null) ui("Guardar serie","Save set") else ui("Corregir","Update")) { kg,n -> save(index,Lift(kg,n!!,now())) }
+            if(edit==null) ui("Guardar serie","Save set") else ui("Corregir","Update"),
+            reference=reference,clock={ SetClock(started,row.sets.lastOrNull()?.at ?: 0L,if(timer) ex.rest else 0) }
+        ) { kg,n -> save(index,Lift(kg,n!!,now())) }
     }
     if(edit!=null) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {

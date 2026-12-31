@@ -233,19 +233,30 @@ private fun Ui.visitCount(n:Int)=if(n==1) this("1 sesión","1 workout") else thi
 
 private fun MovementChange.message(ui:Ui):String {
     val low=exercise.low
+    val high=exercise.high
+    val work=latest.work
+    val reps=work.sumOf { it.reps.toInt() }
+    val current=work.first().kg
+    val weight=ui.kg(current)+" kg"+if(exercise.assisted) ui(" de ayuda"," assistance") else ""
+    val hold=if(current==0.0) ui("Mantén la carga","Keep the load") else ui("Mantén $weight","Keep $weight")
     val load=next?.let { ui.kg(it)+" kg" }
     return when(cue) {
         Cue.INCREASE -> if(exercise.assisted) ui("Si mantienes la técnica, prueba con $load de ayuda.",
             "If form holds, try $load of assistance.") else ui("Prueba $load si el equipo lo permite y mantienes la técnica.",
             "Try $load if available and your form holds.")
-        Cue.RANGE -> ui("Revisa la carga para alcanzar $low reps con buena técnica.",
-            "Review the load to reach $low reps with good form.")
-        Cue.REPEAT -> ui("Repite la carga antes de subir. Intenta mantener el rango en cada serie.",
-            "Repeat the load before increasing. Aim to stay in range on every set.")
-        Cue.REPS -> ui("Mantén la carga e intenta sumar una repetición en total.",
-            "Keep the load and try one more rep in total.")
-        Cue.CONFIRM -> ui("Repite el resultado con buena técnica antes de cambiar la carga.",
-            "Repeat this result with good form before changing the load.")
+        Cue.RANGE -> ui("Dos sesiones por debajo de $low reps. Revisa la carga para llegar con buena técnica.",
+            "Two workouts below $low reps. Review the load to reach that target with good form.")
+        Cue.REPEAT -> {
+            val short=work.indexOfFirst { it.reps<low }+1
+            if(short>0) ui("$hold e intenta alcanzar $low reps en la serie $short.",
+                "$hold and aim for $low reps on set $short.")
+            else ui("$hold. Intenta recuperar una repetición sin superar $high por serie.",
+                "$hold. Try to regain one rep without exceeding $high per set.")
+        }
+        Cue.REPS -> ui("$hold e intenta pasar de $reps a ${reps+1} reps en total.",
+            "$hold and aim for ${reps+1} total reps, up from $reps.")
+        Cue.CONFIRM -> ui("$hold. Confirma $high reps por serie con buena técnica.",
+            "$hold. Confirm $high reps per set with good form.")
         null -> ""
     }
 }

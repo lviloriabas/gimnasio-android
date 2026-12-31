@@ -60,7 +60,9 @@ class MainActivity:ComponentActivity() {
                 }
                 val scheme=remember(dark) { neutralScheme(dark) }
                 MaterialTheme(colorScheme=scheme,typography=astryxType,shapes=axShapes) {
-                    val ui=remember(s.local.english,s.local.monthFirst) { Ui(s.local.english,s.local.monthFirst) }
+                    val ui=remember(s.local.english,s.local.monthFirst,s.local.sundayFirst) {
+                        Ui(s.local.english,s.local.monthFirst,s.local.sundayFirst)
+                    }
                     CompositionLocalProvider(LocalUi provides ui, LocalAlpha provides s.local.alpha) {
                         WithExerciseArt(db,s.local.exerciseArt,s.catalog) { App(db,s) }
                     }

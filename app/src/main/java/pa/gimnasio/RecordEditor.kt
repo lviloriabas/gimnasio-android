@@ -27,7 +27,7 @@ import java.time.YearMonth
     val last=YearMonth.from(today)
     var anchor by rememberSaveable { mutableLongStateOf(minOf(initial,today).toEpochDay()) }
     val month=YearMonth.from(LocalDate.ofEpochDay(anchor))
-    val weeks=remember(month) { calendarWeeks(month) }
+    val weeks=remember(month,ui.sundayFirst) { calendarWeeks(month,ui.sundayFirst) }
     Sheet(close) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Heading(ui("Elegir fecha","Choose date"),Modifier.weight(1f))

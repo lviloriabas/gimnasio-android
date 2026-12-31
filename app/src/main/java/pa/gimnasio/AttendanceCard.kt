@@ -95,7 +95,7 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
                 }
             }
             WeekLabels()
-            DateRow(List(7) { data.monday.plusDays(it.toLong()) },data,selected) { day ->
+            DateRow(List(7) { data.weekStart.plusDays(it.toLong()) },data,selected) { day ->
                 if(day in data.visits && day !in data.manual) select(day)
                 else { pick=day.toEpochDay(); calendarOpen=true }
             }
@@ -106,10 +106,10 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
                     else -> ui("$n de $goal esta semana","$n of $goal this week")
                 }
                 if(data.met) {
-                    Icon(Icons.Rounded.CheckCircle,null,Modifier.size(18.dp),tint=colors.primary)
+                    Icon(Icons.Rounded.CheckCircle,null,Modifier.size(18.dp),tint=dataColors.gain)
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(progress,Modifier.weight(1f),style=fonts.bodyMedium,color=colors.onSurfaceVariant)
+                Text(progress,Modifier.weight(1f),style=fonts.bodyMedium,color=if(data.met) dataColors.gain else colors.onSurfaceVariant)
                 TextButton({pick=null;calendarOpen=true},contentPadding=PaddingValues(horizontal=6.dp)) {
                     Icon(Icons.Rounded.CalendarMonth,null,Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -120,8 +120,8 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
     }
     if(frequencyOpen) Sheet({frequencyOpen=false}) {
         Heading(ui("Frecuencia","Frequency"))
-        Caption(ui("Cada día con entrenamiento o asistencia manual cuenta una vez. Las semanas van de lunes a domingo.",
-            "Workouts and manual visits count once per day. Weeks run from Monday to Sunday."))
+        Caption(ui("Cada día con entrenamiento o asistencia manual cuenta una vez. ",
+            "Workouts and manual visits count once per day. ")+ui.weekSpan())
         Column(Modifier.selectableGroup()) {
             for(i in 1..DAILY) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
@@ -147,7 +147,7 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
 // The satellite travels along its orbit as visits accumulate through the week.
 @Composable private fun Orbit(progress:Float) {
     val fraction by animateFloatAsState(progress,label="Visits")
-    val planet=colors.primary
+    val planet=if(progress>=1f) dataColors.gain else dataColors.plot
     val gap=colors.surfaceContainer
     Canvas(Modifier.size(56.dp)) {
         val d=size.minDimension
@@ -170,7 +170,7 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
 @Composable internal fun WeekLabels() {
     val ui=LocalUi.current
     Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
-        for(label in ui("LMXJVSD","MTWTFSS")) {
+        for(label in if(ui.sundayFirst) ui("DLMXJVS","SMTWTFS") else ui("LMXJVSD","MTWTFSS")) {
             Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
                 Text(label.toString(),style=fonts.labelMedium,color=colors.onSurfaceVariant)
             }
@@ -188,7 +188,7 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
             val visited=day in data.visits
             val today=day==data.today
             val chosen=day==selected
-            val description=listOfNotNull(ui.date(day),
+            val description=listOfNotNull(ui.namedDate(day),
                 if(today) ui("Hoy","Today") else null,
                 if(day in data.manual) ui("Asistencia manual","Manual visit") else if(visited) ui("Entrenamiento","Workout") else null).joinToString(", ")
             val label=when {
@@ -266,7 +266,7 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
         }
         WeekLabels()
         HorizontalPager(pager,Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top) { page ->
-            val weeks=remember(oldest,page) { calendarWeeks(oldest.plusMonths(page.toLong())) }
+            val weeks=remember(oldest,page,ui.sundayFirst) { calendarWeeks(oldest.plusMonths(page.toLong()),ui.sundayFirst) }
             // Reserve six weeks so month navigation stays under the same fingertip.
             Column(Modifier.heightIn(min=288.dp),verticalArrangement=Arrangement.SpaceEvenly) {
                 for(week in weeks) DateRow(week,data,editing ?: selected) { day ->

@@ -47,10 +47,10 @@ import androidx.compose.ui.unit.sp
     }
 }
 
-@Composable internal fun Stat(label:String,value:String,modifier:Modifier=Modifier) {
+@Composable internal fun Stat(label:String,value:String,modifier:Modifier=Modifier,ink:androidx.compose.ui.graphics.Color=colors.onSurface) {
     Column(modifier.semantics(mergeDescendants=true) {}) {
         Caption(label)
-        Text(value,style=fonts.titleMedium.copy(fontFeatureSettings="tnum"),fontWeight=FontWeight.SemiBold)
+        Text(value,style=fonts.titleMedium.copy(fontFeatureSettings="tnum"),fontWeight=FontWeight.SemiBold,color=ink)
     }
 }
 

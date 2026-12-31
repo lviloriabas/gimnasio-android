@@ -56,7 +56,7 @@ internal class ExerciseProgress(val sessions:List<ProgressSession>,val assisted:
             values.first { it.session.start==bestStart }
         } else values.maxBy { it.amount }
         return MetricSummary(metric,latest,values.getOrNull(values.lastIndex-1),best,
-            values.takeLast(20).map { Sample(it.session.day,it.amount,it.session.start) })
+            values.map { Sample(it.session.day,it.amount,it.session.start) })
     }
 
     fun points(metric:Measure)=summary(metric)?.points.orEmpty()
@@ -64,8 +64,11 @@ internal class ExerciseProgress(val sessions:List<ProgressSession>,val assisted:
 
 internal data class MetricValue(val session:ProgressSession,val amount:Double,val lift:Lift?)
 internal data class MetricSummary(
-    val metric:Measure,val latest:MetricValue,val previous:MetricValue?,val best:MetricValue,val points:List<Sample>
-)
+    val metric:Measure,val latest:MetricValue,val previous:MetricValue?,val best:MetricValue,val timeline:List<Sample>
+) {
+    // Compact summaries retain the recent window. Date filters use the full timeline.
+    val points get()=timeline.takeLast(20)
+}
 
 internal fun Ui.signed(value:Double,reps:Boolean=false):String {
     val n=if(reps) kotlin.math.abs(value).fmt().let { if(english) it else it.replace('.',',') }

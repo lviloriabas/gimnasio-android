@@ -82,6 +82,7 @@ private fun compareMovement(ex:Exercise,visits:List<RoutineVisit>,current:Plan?,
         return result(delta)
     }
     if(work.any { it.reps<ex.low } || delta<0) return result(delta,Cue.REPEAT)
+    if(work.any { it.reps>ex.high }) return result(delta)
     return result(delta,Cue.REPS)
 }
 

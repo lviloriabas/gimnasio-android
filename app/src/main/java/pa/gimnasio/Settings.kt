@@ -34,7 +34,7 @@ import androidx.activity.result.contract.ActivityResultContracts.*
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.GoogleApiAvailability
 
-@Composable fun Settings(s:State,db:Store,panel:Int,open:(Int)->Unit) {
+@Composable fun Settings(s:State,db:Store,panel:Int,checkUpdates:(()->Unit)?,open:(Int)->Unit) {
     val ui=LocalUi.current
     val ctx=LocalContext.current
     val l=s.local
@@ -91,10 +91,7 @@ import com.google.android.gms.common.GoogleApiAvailability
                 Text(ui("Ejercicios en orden alfabético","Alphabetical exercises"),Modifier.weight(1f))
                 Switch(l.alpha,{ value -> db.edit { it.copy(alpha=value) } })
             }
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Text(ui("Mostrar descanso","Show rest timer"),Modifier.weight(1f))
-                Switch(l.timer,{ enabled -> db.edit { it.copy(timer=enabled) } })
-            }
+            RestSettings(l,db)
             Gap(6)
             Heading(ui("Preferencias","Preferences"))
             SettingLink(ui("Apariencia","Appearance")) {open(5)}
@@ -107,6 +104,9 @@ import com.google.android.gms.common.GoogleApiAvailability
             SettingLink(ui("Papelera","Trash")) {open(4)}
             Gap(6)
             Heading(ui("Información","Information"))
+            Caption(ui("Versión instalada","Installed version") + " " + BuildConfig.VERSION_NAME)
+            if (checkUpdates == null) Caption(ui("Buscando actualizaciones…","Checking for updates…"))
+            else SettingLink(ui("Buscar actualizaciones","Check for updates"), checkUpdates)
             if(s.book.tips.isNotEmpty()) SettingLink(ui("Recordatorios de la hoja","Spreadsheet reminders")) {tips=true}
             var credits by rememberSaveable { mutableStateOf(false) }
             SettingLink(ui("Ilustraciones y licencias","Artwork and licenses")) {credits=true}

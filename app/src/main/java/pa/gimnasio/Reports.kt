@@ -44,7 +44,7 @@ private data class Region(val key:String,val path:Path)
         }.toList()
     }.also { cachedRegions=it }
 
-@Composable fun Anatomy(scores:Map<String,Double>,modifier:Modifier) {
+@Composable fun Anatomy(scores:Map<String,Double>,modifier:Modifier,volumeScale:Boolean=false) {
     val assets=LocalContext.current.assets
     val shapes by produceState(cachedRegions.orEmpty(),assets) {
         if(value.isEmpty()) value=withContext(Dispatchers.IO) { loadRegions(assets) }
@@ -60,20 +60,45 @@ private data class Region(val key:String,val path:Path)
         drawContext.canvas.scale(scale,scale)
         for(region in shapes) {
             val v=maxOf(scores[regions[region.key]]?:0.0,if(region.key.endsWith("deltoids")) scores["Deltoide lateral"]?:0.0 else 0.0)
-            drawPath(region.path,when { v>=1 -> active;v>0 -> active.copy(alpha=.42f+.4f*v.toFloat());else -> muted })
+            drawPath(region.path,when {
+                v<=0 -> muted
+                volumeScale -> active.copy(alpha=weeklyAlpha(v))
+                v>=1 -> active
+                else -> active.copy(alpha=.42f+.4f*v.toFloat())
+            })
         }
         drawContext.canvas.restore()
     }
 }
 
-@Composable fun History(s:State,db:Store,dateFilter:Long?,selectDate:(Long?)->Unit,edit:(HistorySession)->Unit) {
+@Composable fun History(s:State,db:Store,dateFilter:Long?,selectDate:(Long?)->Unit,repeated:()->Unit,edit:(HistorySession)->Unit) {
     val ui=LocalUi.current
+    var repeating by rememberSaveable { mutableStateOf<Long?>(null) }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     detail?.let { name ->
         HistoryProgress(name,s,db) { detail=null }
     }
     var query by rememberSaveable { mutableStateOf("") }
     val all=remember(s.history,s.logs,s.book.sessionTitles,s.local.pending) { s.workoutHistory() }
+    repeating?.let { start ->
+        val source=all[date(start)]?.firstOrNull { it.start==start }
+        val copy=source?.let { s.repeatWorkout(it) }
+        if(copy==null) Sheet({repeating=null}) {
+            Heading(ui("No se puede repetir","Cannot repeat workout"))
+            Caption(if(s.local.draft!=null) ui("Hay una sesión en curso. Finalízala o cancélala antes de repetir otra.",
+                "Finish or cancel your current workout before repeating another.")
+                else ui("Faltan ejercicios del catálogo, no hay series de trabajo o se supera el límite de series.",
+                    "Exercises are missing, there are no working sets or the set limit was exceeded."))
+            Action(ui("Cerrar","Close")) { repeating=null }
+        } else Confirm(ui("¿Repetir entrenamiento?","Repeat workout?"),
+            ui.exercises(copy.rows.size)+", "+ui.sets(copy.rows.sumOf { it.target })+"\n"+
+                ui("Se usará la sesión completa como referencia. Las series empezarán sin marcar.",
+                    "Use the full workout as a reference. All sets will start unchecked."),
+            ui("Empezar","Start"),{repeating=null}) {
+            db.update { it.startRepeat(source) }
+            if(db.state.value.local.draft?.repeatFrom==start) repeated()
+        }
+    }
     val today=historyToday()
     val visits=remember(all,today,s.local.frequency,s.local.manualVisits,ui.sundayFirst) {
         attendance(all.keys,today,s.local.frequency,s.local.manualVisits,ui.sundayFirst)
@@ -81,6 +106,9 @@ private data class Region(val key:String,val path:Path)
     val selected=dateFilter?.let(LocalDate::ofEpochDay)?.takeIf { it in all }
     val index=remember(s.history) { lazy { ExerciseSearch(s.history.map { it.name }) } }
     val matches=remember(index,query) { if(query.isBlank()) null else index.value.matches(query) }
+    val weeklyRows=remember(s.history,ui.sundayFirst) {
+        s.history.groupBy { it.day.startOfWeek(ui.sundayFirst) }
+    }
     val days=remember(all,matches,selected) {
         val byDay=if(selected==null) all else all.filterKeys { it==selected }
         if(matches==null) byDay else byDay.mapValues { (_,list) ->
@@ -115,6 +143,11 @@ private data class Region(val key:String,val path:Path)
                     Text(ui("Semana del ","Week of ")+ui.interval(week,week.plusDays(6)),
                         Modifier.semantics { heading() },style=fonts.labelLarge,
                         color=colors.onSurfaceVariant,fontWeight=FontWeight.Bold)
+                    if(matches==null) {
+                        val rows=weeklyRows[week].orEmpty()
+                        val totals=remember(rows,s.catalog) { equivalentSets(rows,s.catalog) }
+                        if(totals.isNotEmpty()) WeeklyAnatomy(totals)
+                    }
                 }
             }
             if(selected==null) item(key=day.toString()) {
@@ -124,7 +157,7 @@ private data class Region(val key:String,val path:Path)
             }
             items(list,key={if(selected==null) it.start else "date-${it.start}"}) { session ->
                 HistoryCard(session,s.catalog,query,matches,selected!=null,
-                    showProgress={detail=it}) { edit(session) }
+                    repeat={repeating=session.start},showProgress={detail=it}) { edit(session) }
                 Gap(8)
             }
         }
@@ -180,7 +213,7 @@ private data class Region(val key:String,val path:Path)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun HistoryCard(session:HistorySession,catalog:Map<String,Exercise>,query:String,matches:Set<String>?,selectedDay:Boolean,showProgress:(String)->Unit,edit:()->Unit) {
+@Composable private fun HistoryCard(session:HistorySession,catalog:Map<String,Exercise>,query:String,matches:Set<String>?,selectedDay:Boolean,repeat:()->Unit,showProgress:(String)->Unit,edit:()->Unit) {
     val ui=LocalUi.current
     val alpha=LocalAlpha.current
     var expanded by rememberSaveable(query,selectedDay) { mutableStateOf(selectedDay || query.isNotBlank()) }
@@ -208,6 +241,11 @@ private data class Region(val key:String,val path:Path)
             }
             AnimatedVisibility(expanded) {
                 Column(Modifier.padding(horizontal=16.dp)) {
+                    TextButton(repeat) {
+                        Icon(Icons.Rounded.Replay,null,Modifier.size(19.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(ui("Repetir entrenamiento","Repeat workout"))
+                    }
                     shown.forEach { row ->
                         Gap(8)
                         Column(Modifier.fillMaxWidth().padding(bottom=14.dp)) {
@@ -258,7 +296,7 @@ private data class Region(val key:String,val path:Path)
             IconButton(close) { Icon(Icons.Rounded.Close,ui("Cerrar","Close")) }
         }
         LazyColumn(Modifier.fillMaxWidth(),contentPadding=PaddingValues(start=20.dp,end=20.dp,bottom=24.dp)) {
-            exerciseReport(progress,ui)
+            exerciseReport(progress,ui,name,s,db)
         }
     }
 }
@@ -276,9 +314,7 @@ private data class Region(val key:String,val path:Path)
     val today=historyToday()
     val weekStart=today.startOfWeek(ui.sundayFirst).minusWeeks(weeks.toLong())
     val week=if(page==2) remember(b.history,weekStart) { b.history.filter { it.day in weekStart..weekStart.plusDays(6) } } else emptyList()
-    val muscles=remember(week,b.catalog) { week.flatMap { r ->
-        b.catalog[r.name]?.muscles.orEmpty().map { it.key to it.value*r.work.size }
-    }.groupBy({it.first},{it.second}).mapValues { it.value.sum() }.filterValues { it>0 }.entries.sortedByDescending { it.value } }
+    val muscles=remember(week,b.catalog) { equivalentSets(week,b.catalog).entries.toList() }
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp)) {
         Gap(6)
         Choices(listOf(ui("Rutina","Routine"),ui("Ejercicio","Exercise"),ui("Semana","Week")),page,fitLabels=true) { page=it }
@@ -299,7 +335,7 @@ private data class Region(val key:String,val path:Path)
                         }
                         Gap(6)
                     }
-                    exerciseReport(progress,ui)
+                    exerciseReport(progress,ui,selected,s,db)
                 } else {
                     item {
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {

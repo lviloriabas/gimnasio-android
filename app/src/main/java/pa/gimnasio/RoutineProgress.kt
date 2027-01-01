@@ -18,7 +18,7 @@ internal data class TrainingWeek(val start:LocalDate,val sets:Int,val sessions:I
 internal enum class Cue { INCREASE, RANGE, REPEAT, REPS, CONFIRM }
 internal data class MovementChange(
     val exercise:Exercise,val day:String,val latest:Entry,val prior:Entry?,val target:Int?,
-    val delta:Int?,val cue:Cue?,val next:Double?=null
+    val delta:Int?,val cue:Cue?,val next:Double?=null,val prescription:Prescription?=null
 )
 internal data class RoutineSummary(
     val weeks:List<TrainingWeek>,val changes:List<MovementChange>,val tips:List<MovementChange>
@@ -48,10 +48,10 @@ internal fun State.routineHistory(today:LocalDate):List<RoutineHistory> {
         .thenByDescending { it.visits.lastOrNull()?.start ?: Long.MIN_VALUE })
 }
 
-private fun Entry.reliable()=sets.all { it.type=="C" || it.type=="T" && !it.missingKg &&
+internal fun Entry.reliable()=sets.all { it.type=="C" || it.type=="T" && !it.missingKg &&
     it.kg in 0.0..2000.0 && it.reps in 1.0..999.0 && it.reps%1.0==0.0 }
 
-private fun compareMovement(ex:Exercise,visits:List<RoutineVisit>,current:Plan?,today:LocalDate):MovementChange? {
+private fun compareMovement(ex:Exercise,visits:List<RoutineVisit>,current:Plan?,today:LocalDate,rule:ProgressRule):MovementChange? {
     val recent=visits.last()
     val row=recent.rows.singleOrNull { it.name==ex.name } ?: return null
     val previous=visits.getOrNull(visits.lastIndex-1)
@@ -59,6 +59,14 @@ private fun compareMovement(ex:Exercise,visits:List<RoutineVisit>,current:Plan?,
     val target=recent.plan.goals[ex.name]
     fun result(delta:Int?=null,cue:Cue?=null,next:Double?=null)=
         MovementChange(ex,recent.plan.title,row,prior,target,delta,cue,next)
+    val decision=progression(ex,visits,current?.goals?.get(ex.name),today,rule)
+    if(decision.next!=null) {
+        val delta=prior?.takeIf { it.reliable() && it.work.map(Lift::kg)==row.work.map(Lift::kg) &&
+            previous.plan.goals[ex.name]==target }?.let { before ->
+            row.work.sumOf { it.reps.toInt() }-before.work.sumOf { it.reps.toInt() }
+        }
+        return result(delta,Cue.INCREASE,decision.next).copy(prescription=decision)
+    }
     val work=row.work
     if(work.isEmpty() || prior==null || !row.reliable() || !prior.reliable()) return result()
     val before=prior.work
@@ -72,13 +80,11 @@ private fun compareMovement(ex:Exercise,visits:List<RoutineVisit>,current:Plan?,
         ex.low !in 1..999 || ex.high !in ex.low..999) return result(delta)
     val load=work.first().kg
     if(work.any { it.kg!=load } || load>(ex.limit ?: 2000.0)) return result(delta)
+    if(rule.sessions==0) return result(delta)
     if(work.all { it.reps<ex.low } && before.all { it.reps<ex.low }) return result(delta,Cue.RANGE)
     if(work.all { it.reps>=ex.high }) {
         if(before.any { it.reps<ex.high }) return result(delta)
         if(target==null) return result(delta,Cue.CONFIRM)
-        val next=ex.nextLoad(load)
-        if(load>0 && ex.step>0 && next!=load && next in 0.0..(ex.limit ?: 2000.0) && (ex.step.fmt().toDouble()==ex.step || inputWeight(ex.step.displayWeight(true).fmt(),true)==ex.step))
-            return result(delta,Cue.INCREASE,next)
         return result(delta)
     }
     // Ignore normal fluctuations. A single missed set or a flat session is not actionable.
@@ -91,7 +97,7 @@ private fun compareMovement(ex:Exercise,visits:List<RoutineVisit>,current:Plan?,
 
 internal fun RoutineHistory.summary(
     selected:String?,catalog:Map<String,Exercise>,plans:List<Plan>,today:LocalDate,
-    period:ChartPeriod?=null,sundayFirst:Boolean=false
+    period:ChartPeriod?=null,sundayFirst:Boolean=false,rules:Map<String,ProgressRule> = emptyMap()
 ):RoutineSummary {
     val filtered=if(selected==null) visits else visits.filter { it.plan.day==selected }
     val latest=filtered.lastOrNull()?.day ?: return RoutineSummary(emptyList(),emptyList(),emptyList())
@@ -124,7 +130,7 @@ internal fun RoutineHistory.summary(
     val active=plans.filter { it.routine==routine }.associateBy { it.day }
     val changes=filtered.groupBy { it.plan.day }.flatMap { (day,group) ->
         group.last().rows.distinctBy { it.name }.mapNotNull { row ->
-            catalog[row.name]?.let { compareMovement(it,group,active[day],today) }
+            catalog[row.name]?.let { compareMovement(it,group,active[day],today,rules[it.name] ?: ProgressRule()) }
         }
     }.sortedByDescending { it.latest.start }
     val tips=changes.distinctBy { it.exercise.name }.filter { it.cue!=null }

@@ -43,8 +43,8 @@ private fun Ui.visitCount(n:Int)=if(n==1) this("1 sesión","1 workout") else thi
     val history=histories.find { it.routine==choice } ?: histories.firstOrNull() ?: return
     val selected=day?.takeIf { name -> history.days.any { it.day==name } }
     var period by rememberSaveable { mutableStateOf(ChartPeriod.MONTH) }
-    val report=remember(history,selected,state.catalog,plans,today,period,ui.sundayFirst) {
-        history.summary(selected,state.catalog,plans,today,period,ui.sundayFirst)
+    val report=remember(history,selected,state.catalog,plans,today,period,ui.sundayFirst,state.local.rules) {
+        history.summary(selected,state.catalog,plans,today,period,ui.sundayFirst,state.local.rules)
     }
     if(picker) Sheet({picker=false}) {
         Heading(ui("Elegir rutina","Choose routine"))
@@ -262,7 +262,7 @@ private fun MovementChange.message(ui:Ui):String {
         val weight=ui.mass(tip.latest.work.first().kg)+if(ex.assisted) ui(" de ayuda"," assistance") else ""
         DataRow(ui("Carga","Load"),weight)
         DataRow(ui("Objetivo por serie","Target per set"),"${ex.low}–${ex.high} reps")
-        listOfNotNull(tip.prior,tip.latest).forEach { row ->
+        (tip.prescription?.evidence ?: listOfNotNull(tip.prior,tip.latest)).forEach { row ->
             DataRow(ui.date(row.day),row.work.joinToString(", ") { it.reps.fmt() }+" reps")
         }
         TextButton({logic=!logic}) {
@@ -271,11 +271,8 @@ private fun MovementChange.message(ui:Ui):String {
         }
         if(logic) {
             // ACSM 2026, PMID 41843416. Plotkin 2022, PMID 36199287.
-            // The two-visit threshold and one-rep step are app heuristics.
             Caption(when(tip.cue) {
-                Cue.INCREASE -> ui("Dos sesiones con al menos ${ex.high} reps en cada serie. ",
-                    "Two sessions with at least ${ex.high} reps in every set. ")+weight+
-                    (if(ex.assisted) " − " else " + ")+ui.mass(ex.step)+" = "+ui.mass(requireNotNull(tip.next))
+                Cue.INCREASE -> requireNotNull(tip.prescription).explanation(ex,ui)
                 Cue.REPS -> ui("Mejoraste todas las series. Suma una repetición al total de la última sesión.",
                     "All sets improved. Add one rep to your last total.")
                 Cue.RANGE -> ui("Todas las series quedaron por debajo de ${ex.low} reps en ambas sesiones.",

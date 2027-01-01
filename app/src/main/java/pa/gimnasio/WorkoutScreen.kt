@@ -26,18 +26,20 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 
-@Composable fun SessionBar(w:Workout,s:State,discard:()->Unit,finish:()->Unit) {
+@Composable fun SessionBar(w:Workout,s:State,db:Store,discard:()->Unit,finish:()->Unit) {
     val ui=LocalUi.current
     var tick by remember { mutableLongStateOf(now()) }
     val first=w.first
     val last=w.last
     LaunchedEffect(first) { if(first!=null) while(true) { tick=now();delay(1000) } }
-    val row=w.rows.find { r->r.sets.any { it.at==last } }
-    val rest=if(row==null || !s.local.timer) 0L else (s.catalog[row.name]?.rest?:0)-(tick-last)/1000
+    val end=remember(s) { s.restEnd() }
+    val rest=restSeconds(end,tick)
     val fraction by animateFloatAsState(w.progress,label="Progress")
     val time=elapsed(if(first==null) 0 else ((if(w.progress>=1f) last else tick)-first)/1000)
     val percent=(w.progress*100).toInt().toString()+"%"
-    val status=if(rest>0) ui("Descanso  ","Rest  ")+elapsed(rest) else ui.sets(w.count)
+    @Composable fun Status() {
+        if(rest>0) RestButton(end,rest,db) else Caption(ui.sets(w.count))
+    }
     val narrow=narrowLayout
     Surface(color=colors.surfaceContainer) {
         Column {
@@ -45,13 +47,13 @@ import kotlinx.coroutines.*
             if(narrow) Row(Modifier.fillMaxWidth().padding(start=16.dp,end=16.dp,top=6.dp),
                 horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                 Heading(time)
-                Caption(status)
+                Status()
                 Heading(percent)
             }
             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
                 if(!narrow) Column(Modifier.weight(1f)) {
                     Text("$time   $percent",style=fonts.titleMedium.copy(fontFeatureSettings="tnum"),fontWeight=FontWeight.Bold)
-                    Caption(status)
+                    Status()
                 }
                 val button=if(narrow) Modifier.weight(1f) else Modifier
                 TextButton(discard,button.heightIn(min=48.dp)) { Text(ui("Cancelar","Cancel"),color=colors.error) }
@@ -72,15 +74,20 @@ import kotlinx.coroutines.*
     val p=s.currentPlan()
     var choose by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf<String?>(null) }
-    val rows=w?.rows ?: p.goals.map { Entry(it.key,0,emptyList(),it.value) }
+    val manual=s.local.trainingOrders[p.key()]
+    val rows=remember(w,p,manual) {
+        w?.rows ?: p.goals.map { Entry(it.key,0,emptyList(),it.value) }.withOrder(manual.orEmpty())
+    }
+    val alphabetic=s.local.alpha && manual==null && w?.ordered!=true
+    val historyByName=remember(s.history) { s.history.groupBy { it.name } }
     var adding by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(w!=null,active) { if(active && w!=null && rows.isEmpty()) adding=true }
     var pendingOnly by rememberSaveable(w!=null) { mutableStateOf(false) }
     val doneCount=rows.count { it.sets.size>=it.target }
     val filter=w!=null && pendingOnly && doneCount in 1 until rows.size
     LaunchedEffect(doneCount,rows.size) { if(doneCount==0 || doneCount==rows.size) pendingOnly=false }
-    val displayed=remember(rows,ui,s.local.alpha,filter) {
-        ui.ordered(if(filter) rows.filter { it.sets.size<it.target } else rows,s.local.alpha) { it.name }
+    val displayed=remember(rows,ui,alphabetic,filter) {
+        ui.ordered(if(filter) rows.filter { it.sets.size<it.target } else rows,alphabetic) { it.name }
     }
     fun start(extra:Exercise?=null) {
         opened=now()
@@ -130,6 +137,11 @@ import kotlinx.coroutines.*
             Gap(8)
             Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Heading(ui("Ejercicios","Exercises"),Modifier.weight(1f))
+                val fullOrder=ui.ordered(rows,alphabetic) { it.name }.map { it.name }
+                OrderButton(fullOrder,w!=null) { order ->
+                    if(w==null) db.configure { it.applyOrder(p,order,false) }
+                    else db.edit { it.applyOrder(p,order,true) }
+                }
                 TextButton({adding=true}) {
                     Icon(Icons.Rounded.Add,null,Modifier.size(19.dp))
                     Text(ui("Añadir","Add"))
@@ -169,7 +181,12 @@ import kotlinx.coroutines.*
                     if(r.sets.isEmpty()) {
                         Caption(ui.name(ex.group))
                         if(s.local.timer) Caption(ui("Descanso ","Rest ")+elapsed(ex.rest.toLong()))
-                    } else LoggedSets(r)
+                    } else {
+                        LoggedSets(r)
+                        RecordNotice(remember(historyByName,r,ex.assisted) {
+                            personalBests(historyByName[r.name].orEmpty(),r,ex.assisted)
+                        })
+                    }
                     s.local.exerciseNotes[r.name]?.let { NotePreview(it) }
                 }
                 if(!compact) Column(Modifier.padding(start=8.dp),horizontalAlignment=Alignment.End) {
@@ -200,11 +217,14 @@ import kotlinx.coroutines.*
         val height=with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
         Sheet({name=null},compact=w!=null && height<730.dp) {
             val ex=b.catalog.getValue(r.name)
-            val last=b.history.lastOrNull { it.name==r.name }
-            val remote=last==null || last in s.book.history
+            val today=historyToday()
+            val context=remember(s.history,s.logs,s.book,s.local.rules,p,r.name,r.target,today,w?.repeatFrom,ex) {
+                s.trainingContext(p,ex,r.target,today)
+            }
+            val last=context.last
             fun saveNote(text:String) { db.configure { it.withExerciseNote(r.name,text) } }
             if(w!=null) {
-                SetEditor(r,ex,last,remote,s.local.timer,w.first ?: opened,note,::saveNote,{ name=null;remove=r.name }) { index,set ->
+                SetEditor(r,ex,context,s.history,s.restEnd(),db,w.first ?: opened,note,::saveNote,{ name=null;remove=r.name }) { index,set ->
                     val lift=set?.copy(openedAt=opened.takeIf { it in 1..set.at } ?: set.at)
                     val edited=w.edit(r.name,index,lift)
                     val changed=if(edited.count==0) edited.copy(start=0) else edited
@@ -218,6 +238,7 @@ import kotlinx.coroutines.*
                     Caption(ui.sets(r.target))
                     Caption(ex.low.toString()+"–"+ex.high+" reps")
                 }
+                RuleButton(ex,db,s.local.rules[ex.name],context)
                 MovementAndMuscles(ex)
                 Heading(ui.name(ex.group))
                 val other=ex.muscles.filterKeys { it!=ex.group }.keys
@@ -253,17 +274,16 @@ import kotlinx.coroutines.*
 }
 
 // Keep the one-second state read local to the timer, away from the keypad.
-@Composable private fun SetClock(started:Long,lastTime:Long,rest:Int) {
+@Composable private fun SetClock(started:Long,end:Long,db:Store) {
     val ui=LocalUi.current
     var tick by remember { mutableLongStateOf(now()) }
     LaunchedEffect(Unit) { while(true) { tick=now();delay(1000) } }
-    val remaining=if(lastTime>0 && rest>0) rest-(tick-lastTime).coerceAtLeast(0)/1000 else 0L
-    val time=if(remaining>0) ui("Descanso  ","Rest  ")+elapsed(remaining)
-        else elapsed((tick-started).coerceAtLeast(0)/1000)
-    Text(time,color=colors.primary,style=fonts.labelLarge.copy(fontFeatureSettings="tnum"))
+    val remaining=restSeconds(end,tick)
+    if(remaining>0) RestButton(end,remaining,db)
+    else Text(elapsed((tick-started).coerceAtLeast(0)/1000),color=colors.primary,style=fonts.labelLarge.copy(fontFeatureSettings="tnum"))
 }
 
-@Composable fun SetEditor(row:Entry,ex:Exercise,last:Entry?,remote:Boolean,timer:Boolean,started:Long,
+@Composable internal fun SetEditor(row:Entry,ex:Exercise,context:TrainingContext,history:List<Entry>,end:Long,db:Store,started:Long,
     note:String,saveNote:(String)->Unit,remove:()->Unit,save:(Int,Lift?)->Unit) {
     val ui=LocalUi.current
     var edit by rememberSaveable(row.sets) { mutableStateOf<Int?>(null) }
@@ -271,8 +291,12 @@ import kotlinx.coroutines.*
     var info by remember { mutableStateOf(false) }
     val index=edit ?: row.sets.size
     val previous=row.sets.getOrNull(index)
+    val last=context.last
     val reference=last?.work?.getOrNull(index)
-    val suggestion=previous?.kg ?: row.sets.lastOrNull()?.kg ?: ex.suggested(last,index,remote)
+    val reuse=reference?.takeIf { it.canRepeat(ex.limit) && context.copied }
+    val proposed=context.suggestion.next.takeUnless { context.copied }
+    val suggestion=previous?.kg ?: reuse?.kg ?: row.sets.lastOrNull()?.kg ?: proposed
+        ?: (reference ?: last?.work?.lastOrNull())?.takeIf { it.canRepeat(ex.limit) }?.kg
     Row(verticalAlignment=Alignment.CenterVertically) {
         Text(ex.name,Modifier.weight(1f),style=if(narrowLayout) fonts.titleMedium else fonts.titleLarge,fontWeight=FontWeight.Bold)
         IconButton(remove) { Icon(Icons.Rounded.DeleteOutline,ui("Quitar ejercicio","Remove exercise")) }
@@ -283,6 +307,14 @@ import kotlinx.coroutines.*
         Text(ui("Serie ","Set ")+current+ui(" de "," of ")+maxOf(row.target,current),style=fonts.labelLarge,color=colors.primary)
         Caption(ui("Objetivo ","Target ")+ex.low+"–"+ex.high+" reps")
     }
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        RuleButton(ex,db,context.suggestion.rule,context)
+        val source=context.source?.takeIf { it.isNotBlank() }
+        if(last!=null) Caption((source?.let { it+", " } ?: "")+ui.date(last.day),Modifier.weight(1f))
+    }
+    if(row.work.isNotEmpty()) RecordNotice(remember(row,history,ex.assisted) {
+        personalBests(history,row,ex.assisted)
+    })
     AnimatedVisibility(info) {
         Column {
             MovementAndMuscles(ex)
@@ -310,12 +342,14 @@ import kotlinx.coroutines.*
     if(index>=ex.maxSets) { Caption(ui("Toca una serie para corregirla.","Tap a set to edit it."));return }
     key(index,row.sets.size) {
         val manual=row.sets.lastOrNull()
-        val reps=previous?.reps ?: manual?.reps ?: reference?.reps
-        NumberPad(suggestion,reps?.takeIf { it%1==0.0 }?.fmt().orEmpty(),ex.step,ex.limit,ex.assisted,
+        val reps=previous?.reps ?: reuse?.reps ?: manual?.reps ?: reference?.reps
+        key(context.suggestion.rule) {
+        NumberPad(suggestion,reps?.takeIf { it%1==0.0 }?.fmt().orEmpty(),context.suggestion.step,ex.limit,ex.assisted,
             if(edit==null) ui("Guardar serie","Save set") else ui("Corregir","Update"),
-            suggested=previous==null,reference=reference,hasNote=note.isNotBlank(),
-            clock={ SetClock(started,row.sets.lastOrNull()?.at ?: 0L,if(timer) ex.rest else 0) }
+            suggested=previous==null,reference=reference,hasNote=true,
+            clock={ SetClock(started,end,db) }
         ) { kg,n -> save(index,Lift(kg,n!!,now())) }
+        }
     }
     if(edit!=null) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {

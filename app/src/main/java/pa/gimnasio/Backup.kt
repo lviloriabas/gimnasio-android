@@ -49,9 +49,16 @@ fun Archive.checked():Archive {
     val combined=book.copy(catalog=book.catalog+custom)
     draft?.let { w ->
         require(w.rows.distinctBy { it.name }.size==w.rows.size)
+        require(w.repeatFrom==null || w.repeatFrom>0)
+        require(w.restEdit==null || w.restEdit.valid())
         require(w.rows.all { it.name in combined.catalog && it.sets.size<=8 && it.target in 1..8 && it.sets.all { lift->lift.kg in 0.0..2000.0 && lift.reps in 1.0..999.0 && lift.reps%1==0.0 } })
     }
     preferences?.let { p ->
+        require(p.rules.all { (key,rule) -> key.isNotBlank() && rule.valid() })
+        require(p.goals.all { (key,values) -> key.isNotBlank() && values.all { (m,v) -> m.validGoal(v) } })
+        require(p.trainingOrders.all { (key,order) ->
+            key.isNotBlank() && order.all(String::isNotBlank) && order.distinct().size==order.size
+        })
         require(p.exerciseNotes.all { (name,note) -> name.isNotBlank() && note.length<=EXERCISE_NOTE_LIMIT })
         require(p.personalRows.all { r -> r.name in custom && r.start>0 && r.target in 1..8 &&
             r.sets.size in 1..8 && (r.cells.isEmpty() || r.cells.size==16) &&
@@ -72,7 +79,7 @@ fun Archive.checked():Archive {
 
 fun Archive.restored(previous:Local=Local(),connected:Boolean=false):State {
     checked()
-    val prefs=preferences ?: previous.copy(trash=emptyList(),customExercises=emptyMap(),exerciseNotes=emptyMap(),personalRows=emptyList())
+    val prefs=preferences ?: previous.copy(trash=emptyList(),rules=emptyMap(),goals=emptyMap(),trainingOrders=emptyMap(),customExercises=emptyMap(),exerciseNotes=emptyMap(),personalRows=emptyList())
     return State(book,prefs.copy(
         pending=pending,draft=draft,frequency=frequency?.takeIf { it in 1..DAILY } ?: previous.frequency,
         email=if(connected) previous.email else "",drive=connected && previous.drive,

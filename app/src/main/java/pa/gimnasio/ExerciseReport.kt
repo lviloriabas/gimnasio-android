@@ -15,7 +15,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-private fun Measure.title(ui:Ui,assisted:Boolean)=when(this) {
+internal fun Measure.title(ui:Ui,assisted:Boolean)=when(this) {
     Measure.LOAD -> if(assisted) ui("Menor asistencia","Least assistance") else ui("Carga máxima","Heaviest load")
     Measure.REPS -> ui("Repeticiones totales","Total reps")
     Measure.VOLUME -> ui("Volumen","Volume")
@@ -95,7 +95,7 @@ private fun Measure.explain(ui:Ui,assisted:Boolean)=when(this) {
     }
 }
 
-@Composable private fun Comparison(data:ExerciseProgress) {
+@Composable private fun Comparison(data:ExerciseProgress,name:String,s:State,db:Store) {
     val ui=LocalUi.current
     val options=data.measures
     if(options.isEmpty()) {
@@ -128,10 +128,12 @@ private fun Measure.explain(ui:Ui,assisted:Boolean)=when(this) {
             if(best!=latest && best!=previous) MetricLine(ui("Récord","Record"),best,active,
                 best.session.day in data.repeatedDays,false,false)
             Change(summary,data.assisted)
+            Gap(6)
+            GoalControl(name,active,s.local.goals[name]?.get(active),summary,data.assisted,db)
         }
     }
     Gap(12)
-    Trend(title,summary.timeline,reps=active==Measure.REPS)
+    Trend(title,summary.timeline,reps=active==Measure.REPS,lower=data.assisted && active==Measure.LOAD)
     if(menu) Sheet({menu=false}) {
         Heading(ui("Qué quieres comparar","Choose a metric"))
         Caption(ui("Solo se usan series de trabajo. Si hay empate en peso, se elige la serie con más repeticiones.",
@@ -151,17 +153,36 @@ private fun Measure.explain(ui:Ui,assisted:Boolean)=when(this) {
     }
 }
 
-internal fun LazyListScope.exerciseReport(progress:ExerciseProgress?,ui:Ui) {
+internal fun LazyListScope.exerciseReport(progress:ExerciseProgress?,ui:Ui,name:String,s:State,db:Store) {
+    val ex=s.catalog[name]
+    if(ex!=null) item(key="rule-$name") { RuleButton(ex,db,s.local.rules[name]) }
     if(progress==null) {
         item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         return
     }
     if(progress.sessions.isEmpty()) {
-        item { Caption(ui("Registra este ejercicio para ver tu progreso.","Log this exercise to see your progress.")) }
+        item(key="goals-$name") {
+            Caption(ui("Registra este ejercicio para ver tu progreso.","Log this exercise to see your progress."))
+            Gap()
+            val metrics=Measure.entries.filter { !progress.assisted || it==Measure.LOAD || it==Measure.REPS }
+            var index by rememberSaveable(name) { mutableIntStateOf(0) }
+            val metric=metrics.getOrElse(index) { metrics.first() }
+            var open by remember { mutableStateOf(false) }
+            TextButton({open=true}) {
+                Text(metric.title(ui,progress.assisted))
+                Icon(Icons.Rounded.ExpandMore,null)
+            }
+            if(open) Sheet({open=false}) {
+                metrics.forEachIndexed { n,m ->
+                    TextButton({index=n;open=false}) { Text(m.title(ui,progress.assisted)) }
+                }
+            }
+            GoalControl(name,metric,s.local.goals[name]?.get(metric),null,progress.assisted,db)
+        }
         return
     }
     item {
-        Comparison(progress)
+        key(name) { Comparison(progress,name,s,db) }
         Gap(20)
         Heading(ui("Series por sesión","Sets by workout"))
     }

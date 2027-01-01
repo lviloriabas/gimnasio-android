@@ -35,7 +35,11 @@ import java.util.concurrent.TimeUnit
     val exerciseNotes:Map<String,String> = emptyMap(),
     val personalRows:List<Entry> = emptyList(),
     val exerciseArt:Map<String,String> = emptyMap(),
-    val pounds:Boolean?=null,val decimalPoint:Boolean?=null
+    val pounds:Boolean?=null,val decimalPoint:Boolean?=null,
+    val rules:Map<String,ProgressRule> = emptyMap(),
+    val goals:Map<String,Map<Measure,Double>> = emptyMap(),
+    val trainingOrders:Map<String,List<String>> = emptyMap(),
+    val restAlerts:Boolean=false, val restVibrate:Boolean=true
 )
 data class State(val book:Book,val local:Local,val logs:Map<Long,SessionLog> = emptyMap(),
     val weightReview:WeightReview?=null) {
@@ -83,6 +87,7 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
                 write("progress-source",sourceStamp)
             }
         }
+        RestAlarms.update(this,null,state.value)
     }
     internal suspend fun progress(exercise:String)=withContext(Dispatchers.IO) {
         readableDatabase.readSets(exercise)
@@ -113,6 +118,7 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
         }
         if(saveBook) sourceStamp="stored"
         state.value=next
+        RestAlarms.update(this,old,next)
     }
     fun edit(f:(Local)->Local)=update { it.copy(local=f(it.local)) }
     fun configure(f:(Local)->Local) {

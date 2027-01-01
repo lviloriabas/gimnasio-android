@@ -177,6 +177,9 @@ fun Plan.focus()=if(day.startsWith("Día ") && day.contains("("))
                     Box(Modifier.weight(1f)) {
                         NameField(d.day,ui("Entrenamiento, por ejemplo Torso","Workout, e.g. Upper body")) { change(i,d.copy(day=it)) }
                     }
+                    OrderButton(d.goals.keys.toList()) { order ->
+                        change(i,d.copy(goals=order.associateWith { d.goals.getValue(it) }))
+                    }
                     if(program.days.size>1) IconButton({update(program.copy(days=program.days.filterIndexed { j,_->j!=i }))}) {
                         Icon(Icons.Rounded.DeleteOutline,ui("Quitar entrenamiento","Remove workout"))
                     }
@@ -210,7 +213,10 @@ fun Plan.focus()=if(day.startsWith("Día ") && day.contains("("))
             db.configure { l ->
                 val programs=if(existing==null) l.programs+ready else l.programs.map { if(it.name==source) ready else it }
                 val names=if(existing==null) l.names else l.names-source
-                l.copy(programs=programs,names=names,selectedPlan=ready.days.first().key())
+                val stale=existing?.days.orEmpty().map { it.key() }.toSet()
+                val orders=ready.days.associate { it.key() to it.goals.keys.toList() }
+                l.copy(programs=programs,names=names,selectedPlan=ready.days.first().key(),
+                    trainingOrders=(l.trainingOrders-stale)+orders)
             }
             close()
         }

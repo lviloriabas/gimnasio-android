@@ -59,7 +59,7 @@ internal class TimeSeries(all:List<Sample>,period:ChartPeriod) {
     }
 }
 
-@Composable internal fun Trend(title:String,points:List<Sample>,reps:Boolean=false) {
+@Composable internal fun Trend(title:String,points:List<Sample>,reps:Boolean=false,lower:Boolean?=null) {
     if(points.isEmpty()) return
     val ui=LocalUi.current
     var period by rememberSaveable { mutableStateOf(ChartPeriod.MONTH) }
@@ -170,6 +170,7 @@ internal class TimeSeries(all:List<Sample>,period:ChartPeriod) {
                 Text(ui("Mín. ","Min. ")+format(low),style=fonts.labelMedium)
                 Text(ui("Máx. ","Max. ")+format(high),style=fonts.labelMedium)
             }
+            TrendAnalysis(data,reps,lower)
             Gap(4)
         }
     }

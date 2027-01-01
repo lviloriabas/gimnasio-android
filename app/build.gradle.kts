@@ -13,10 +13,10 @@ android {
         applicationId = "pa.gimnasio"
         minSdk = 28
         targetSdk = 36
-        versionCode = 24
-        versionName = "0.5.4"
+        versionCode = 25
+        versionName = "0.5.5"
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     buildTypes {
         create("personal") {
             initWith(getByName("release"))
@@ -26,6 +26,10 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             matchingFallbacks += "release"
         }
+    }
+    buildTypes.create("distribution") {
+        initWith(buildTypes.getByName("personal"))
+        matchingFallbacks += "release"
     }
     if (providers.gradleProperty("personal").orNull == "true") {
         sourceSets["debug"].assets.srcDir("src/private/assets")

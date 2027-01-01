@@ -208,6 +208,7 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
     val pages=listOf(ui("Entrenar","Train"),ui("Historial","History"),ui("Progreso","Progress"),ui("Peso","Weight"))
     val icons=listOf(Icons.Rounded.FitnessCenter,Icons.Rounded.History,Icons.AutoMirrored.Rounded.ShowChart,Icons.Rounded.MonitorWeight)
     var route by rememberSaveable { mutableStateOf(GymRoute()) }
+    val checkUpdates = rememberUpdateCheck(s.local.draft == null && route == GymRoute())
     val savedPages=rememberSaveableStateHolder()
     val day=route.day.takeIf { route.tab==1 && route.panel==0 && route.session==null }
     LaunchedEffect(day,s.history) {
@@ -280,7 +281,7 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
                 }
             },bottomBar={
                 if(!settings) Column {
-                    if(page==0 && draft!=null) SessionBar(draft,s,{discard=true}) { finish=true }
+                    if(page==0 && draft!=null) SessionBar(draft,s,db,{discard=true}) { finish=true }
                     NavigationBar {
                         pages.forEachIndexed { i,t ->
                             NavigationBarItem(page==i,{route=screen.copy(tab=i)},{Icon(icons[i],null)},label={
@@ -296,9 +297,12 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
                     savedPages.SaveableStateProvider(screen.stateKey) {
                         when {
                             panel==4 -> TrashScreen(s,db,bars)
-                            settings -> Settings(s,db,panel) { route=screen.copy(panel=it,viaSettings=true) }
+                            settings -> Settings(s,db,panel,checkUpdates) { route=screen.copy(panel=it,viaSettings=true) }
                             page==0 -> Training(s,db,screen==route) { route=screen.copy(program=it) }
-                            page==1 -> History(s,db,screen.day,{ route=screen.copy(day=it) }) {
+                            page==1 -> History(s,db,screen.day,{ route=screen.copy(day=it) },{
+                                savedPages.removeState(GymRoute().stateKey)
+                                route=GymRoute()
+                            }) {
                                 route=screen.copy(session=codec.encodeToString(it.rows))
                             }
                             page==2 -> Progress(s,db)
@@ -309,14 +313,27 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
             }
         }
     }
-    if(finish && draft!=null) Confirm(ui("¿Guardar entrenamiento?","Save workout?"),
+    if(finish && draft!=null) {
+        val records=remember(draft,s.history,s.catalog) {
+            draft.rows.filter { it.work.isNotEmpty() }.flatMap { row ->
+                personalBests(s.history,row,s.catalog[row.name]?.assisted==true)
+            }
+        }
+        val summary=if(records.isEmpty()) "" else "\n\n"+ui("Nuevos récords personales","New personal records")+"\n"+
+            records.recordSummary(ui)
+        Confirm(ui("¿Guardar entrenamiento?","Save workout?"),
         ui.sets(draft.count)+"    "+elapsed((draft.last-(draft.first ?: draft.last))/1000)+"\n"+
-            ui("Solo se guardarán los ejercicios con series.","Only exercises with logged sets will be saved."),
+            ui("Solo se guardarán los ejercicios con series.","Only exercises with logged sets will be saved.")+summary,
         ui("Guardar","Save"),{finish=false}) {
         db.finish()
         savedPages.removeState(GymRoute(tab=1).stateKey)
         route=GymRoute(tab=1)
-        scope.launch { bars.showSnackbar(ui("Sesión guardada en este teléfono","Workout saved on this phone")) }
+        scope.launch {
+            bars.showSnackbar(if(records.isEmpty()) ui("Sesión guardada en este teléfono","Workout saved on this phone")
+                else if(records.size==1) ui("Sesión guardada. Nuevo récord personal","Workout saved. New personal record")
+                else ui("Sesión guardada. ${records.size} nuevos récords","Workout saved. ${records.size} new records"))
+        }
+        }
     }
     if(discard && draft!=null) Confirm(
         ui("¿Cancelar entrenamiento?","Cancel workout?"),

@@ -31,7 +31,7 @@ internal data class ProgressSession(val start:Long,val sets:List<IndexedLift>) {
     }
 }
 
-internal enum class Measure { LOAD, REPS, VOLUME, MAX }
+@kotlinx.serialization.Serializable enum class Measure { LOAD, REPS, VOLUME, MAX }
 
 internal class ExerciseProgress(val sessions:List<ProgressSession>,val assisted:Boolean) {
     val byReps=sessions.none { it.loaded.isNotEmpty() }

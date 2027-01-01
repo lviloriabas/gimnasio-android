@@ -97,7 +97,7 @@ import java.time.YearMonth
     val rows=remember(content) { codec.decodeFromString<List<Entry>>(content) }
     val start=original.first().start
     val title=s.logs[start]?.plan ?: s.book.sessionTitles[start]
-    val name=sessionName(title,original,s.catalog,ui)
+    val name=sessionName(title,original,s.catalog,ui).muscleLabel()
     var picking by rememberSaveable { mutableStateOf(false) }
     var editIndex by rememberSaveable { mutableIntStateOf(-1) }
     var slot by rememberSaveable { mutableIntStateOf(0) }
@@ -217,7 +217,7 @@ import java.time.YearMonth
                 val session=item.session
                 Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Heading(if(session!=null) sessionName(item.log?.plan,session.before,s.catalog,ui)
+                        Heading(if(session!=null) sessionName(item.log?.plan,session.before,s.catalog,ui).muscleLabel()
                             else ui.mass(requireNotNull(item.weight).kg))
                         Caption(ui.date(item.day))
                         if(session!=null) Caption(ui("Versión anterior","Previous version"))

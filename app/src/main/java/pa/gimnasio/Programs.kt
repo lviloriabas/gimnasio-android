@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
             db.edit { it.copy(draft=Workout(Plan("","",emptyMap()),0,emptyList())) }
             close()
         },Modifier.fillMaxWidth()) { Text(ui("Entrenamiento libre","Free workout")) }
+        ExerciseLibraryLink(s,db)
         groups.forEach { (key,plans) ->
             val title=s.local.routineName(key,ui)
             val editing=rename==key
@@ -120,7 +121,7 @@ import androidx.compose.ui.unit.dp
             verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
-                    Text(plan.title,Modifier.weight(1f,fill=false),style=fonts.bodyLarge,
+                    Text(plan.title.muscleLabel(),Modifier.weight(1f,fill=false),style=fonts.bodyLarge,
                         fontWeight=if(active) FontWeight.Bold else FontWeight.Medium)
                     if(active) Icon(Icons.Rounded.CheckCircle,null,Modifier.padding(start=5.dp).size(18.dp))
                 }
@@ -143,7 +144,7 @@ fun Plan.focus()=if(day.startsWith("Día ") && day.contains("("))
     val ui=LocalUi.current
     val existing=s.local.programs.find { it.name==source }
     val initial=remember(source) {
-        val days=s.plans().filter { it.routine==source }.map { it.copy(day=it.title) }
+        val days=s.plans().filter { it.routine==source }.map { it.copy(day=it.title.muscleLabel()) }
         when {
             existing!=null -> existing.copy(name=s.local.routineName(existing.name,ui))
             days.isNotEmpty() -> Program(s.local.routineName(source,ui)+ui(" (copia)"," (copy)"),days)

@@ -84,19 +84,9 @@ import com.google.android.gms.common.GoogleApiAvailability
         }
     }
     val scroll=key(panel) { rememberScrollState() }
-    Column(edge.fillMaxSize().verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    Column(edge.fillMaxSize().verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(if(panel==1) 4.dp else 12.dp)) {
         if(panel==1) {
-            Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainer) {
-                Column(Modifier.padding(horizontal=16.dp,vertical=4.dp)) {
-                    SettingLink(ui("Sincronización","Sync")) {open(2)}
-                    Gap(8)
-                    SettingLink(ui("Copias y archivos","Backups and files")) {open(3)}
-                    Gap(8)
-                    SettingLink(ui("Papelera","Trash")) {open(4)}
-                }
-            }
             Heading(ui("Entrenamiento","Workout"))
-            ExerciseLibrarySetting(s,db)
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text(ui("Ejercicios en orden alfabético","Alphabetical exercises"),Modifier.weight(1f))
                 Switch(l.alpha,{ value -> db.edit { it.copy(alpha=value) } })
@@ -105,35 +95,18 @@ import com.google.android.gms.common.GoogleApiAvailability
                 Text(ui("Mostrar descanso","Show rest timer"),Modifier.weight(1f))
                 Switch(l.timer,{ enabled -> db.edit { it.copy(timer=enabled) } })
             }
-            HealthSetting(db,s)
-            Gap(8)
-            Heading(ui("Apariencia","Appearance"))
-            Choices(listOf(ui("Sistema","System"),ui("Claro","Light"),ui("Oscuro","Dark")),l.theme) { theme->db.edit { it.copy(theme=theme) } }
-            AccentPicker(l,db)
-            Gap(8)
-            Heading(ui("Idioma y formatos","Language and formats"))
-            Options(listOf("Español","English"),l.english) { value -> db.edit { it.copy(english=value) } }
-            val auto=ui("Idioma","Language")
-            Caption(ui("Separador decimal","Decimal separator"))
-            Choices(listOf(auto,ui("Coma","Comma"),ui("Punto","Point")),listOf(null,false,true).indexOf(l.decimalPoint),true) { i ->
-                db.configure { it.copy(decimalPoint=listOf(null,false,true)[i]) }
-            }
-            Caption(ui("Unidad de peso","Weight unit"))
-            Choices(listOf(auto,"kg","lb"),listOf(null,false,true).indexOf(l.pounds),true) { i ->
-                db.configure { it.copy(pounds=listOf(null,false,true)[i]) }
-            }
-            Caption(ui("Ejemplo","Example")+"   "+ui.mass(if(ui.pounds) 12.5*KG_PER_LB else 12.5))
-            Caption(ui("Formato de fecha","Date format"))
-            Options(listOf(ui("DD/MM/AAAA","DD/MM/YYYY"),ui("MM/DD/AAAA","MM/DD/YYYY")),l.monthFirst) { value ->
-                db.edit { it.copy(monthFirst=value) }
-            }
-            Heading(ui("Inicio de la semana","Start of week"))
-            Options(listOf(ui("Lunes","Monday"),ui("Domingo","Sunday")),l.sundayFirst) { sunday ->
-                db.configure { it.copy(sundayFirst=sunday) }
-            }
-            Caption(ui("Se aplica al historial, los calendarios, las rachas y el progreso.",
-                "Applies to history, calendars, streaks and progress."))
-            Gap(8)
+            Gap(6)
+            Heading(ui("Preferencias","Preferences"))
+            SettingLink(ui("Apariencia","Appearance")) {open(5)}
+            SettingLink(ui("Idioma y formatos","Language and formats")) {open(6)}
+            Gap(6)
+            Heading(ui("Datos","Data"))
+            SettingLink(ui("Sincronización","Sync")) {open(2)}
+            SettingLink("Health Connect") {open(7)}
+            SettingLink(ui("Copias y archivos","Backups and files")) {open(3)}
+            SettingLink(ui("Papelera","Trash")) {open(4)}
+            Gap(6)
+            Heading(ui("Información","Information"))
             if(s.book.tips.isNotEmpty()) SettingLink(ui("Recordatorios de la hoja","Spreadsheet reminders")) {tips=true}
             var credits by rememberSaveable { mutableStateOf(false) }
             SettingLink(ui("Ilustraciones y licencias","Artwork and licenses")) {credits=true}
@@ -155,10 +128,36 @@ import com.google.android.gms.common.GoogleApiAvailability
                 Caption(ui("Los tonos indican la participación aproximada de cada grupo.","Shading indicates approximate muscle involvement."))
             }
             Gap()
+        } else if(panel==5) {
+            Caption(ui("Tema","Theme"))
+            Choices(listOf(ui("Sistema","System"),ui("Claro","Light"),ui("Oscuro","Dark")),l.theme) { theme->db.edit { it.copy(theme=theme) } }
+            AccentPicker(l,db)
+        } else if(panel==6) {
+            Caption(ui("Idioma","Language"))
+            Options(listOf("Español","English"),l.english) { value -> db.edit { it.copy(english=value) } }
+            val auto=ui("Idioma","Language")
+            Caption(ui("Separador decimal","Decimal separator"))
+            Choices(listOf(auto,ui("Coma","Comma"),ui("Punto","Point")),listOf(null,false,true).indexOf(l.decimalPoint),true) { i ->
+                db.configure { it.copy(decimalPoint=listOf(null,false,true)[i]) }
+            }
+            Caption(ui("Unidad de peso","Weight unit"))
+            Choices(listOf(auto,"kg","lb"),listOf(null,false,true).indexOf(l.pounds),true) { i ->
+                db.configure { it.copy(pounds=listOf(null,false,true)[i]) }
+            }
+            Caption(ui("Formato de fecha","Date format"))
+            Options(listOf(ui("DD/MM/AAAA","DD/MM/YYYY"),ui("MM/DD/AAAA","MM/DD/YYYY")),l.monthFirst) { value ->
+                db.edit { it.copy(monthFirst=value) }
+            }
+            Caption(ui("Inicio de la semana","Start of week"))
+            Options(listOf(ui("Lunes","Monday"),ui("Domingo","Sunday")),l.sundayFirst) { sunday ->
+                db.configure { it.copy(sundayFirst=sunday) }
+            }
+        } else if(panel==7) {
+            HealthSetting(db,s)
         } else if(panel==2) {
             Heading("Google Sheets")
-            Caption(ui("Los pesajes y ejercicios del catálogo original se sincronizan con la hoja. Los ejercicios personales y las notas se guardan en la app y en tus copias.",
-                "Weigh-ins and original exercises sync with the spreadsheet. Personal exercises and notes stay in the app and backups."))
+            Caption(ui("Los pesajes y ejercicios del catálogo original se sincronizan con la hoja. Los ejercicios personales se guardan en la app y en tus copias.",
+                "Weigh-ins and original exercises sync with the spreadsheet. Personal exercises stay in the app and backups."))
             if(s.book.id.isBlank()) SearchInput(url,ui("Enlace de la hoja","Spreadsheet link"),link=true) { url=it }
             else SettingLink(ui("Abrir Gimnasio (mejorado)","Open Gimnasio (mejorado)")) {
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW,"https://docs.google.com/spreadsheets/d/$id/edit".toUri())) }
@@ -178,7 +177,7 @@ import com.google.android.gms.common.GoogleApiAvailability
             if(l.pending.isNotEmpty()) {
                 Heading(ui("En cola","Queued")+" ("+l.pending.size+")")
                 l.pending.forEach { change->
-                    change.session?.let { DataRow(ui.date(date(it.start))+"  "+sessionName(it.plan.title,it.rows,s.catalog,ui),ui.sets(it.count)) }
+                    change.session?.let { DataRow(ui.date(date(it.start))+"  "+sessionName(it.plan.title,it.rows,s.catalog,ui).muscleLabel(),ui.sets(it.count)) }
                     change.correction?.let { DataRow(ui.date(date(it.to)),ui("Corregir sesión","Edit workout")) }
                     change.weight?.let { DataRow(ui.date(date(it.at)),ui.mass(it.kg)) }
                     change.revision?.let { edit ->

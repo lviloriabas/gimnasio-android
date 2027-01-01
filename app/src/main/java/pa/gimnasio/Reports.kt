@@ -155,13 +155,29 @@ private data class Region(val key:String,val path:Path)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable private fun TimeLine(label:String,durations:List<String>) {
-    FlowRow(Modifier.fillMaxWidth().semantics(mergeDescendants=true) {},
-        horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        Caption(label)
-        durations.forEach { Caption(it) }
+@Composable private fun ExerciseChanges(session:HistorySession) {
+    val ui=LocalUi.current
+    val changes=remember(session) { session.changesOfExercise() }
+    if(changes.isEmpty()) return
+    Gap(8)
+    Heading(ui("Cambios de ejercicio","Exercise changes"))
+    changes.forEach { (event,gap) ->
+        Gap(12)
+        val destination=event.exercise
+        val description=if(gap.untilOpen)
+            ui("De ${gap.previous} hasta abrir $destination","From ${gap.previous} until opening $destination")
+        else ui("De ${gap.previous} a $destination","From ${gap.previous} to $destination")
+        Row(Modifier.fillMaxWidth().semantics(mergeDescendants=true) {},
+            horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(description,style=fonts.bodyMedium)
+                Caption(if(gap.untilOpen) ui("Desde la última serie guardada","Since the last saved set")
+                    else ui("Tiempo entre registros","Time between saved sets"))
+            }
+            Text(elapsed(gap.seconds),style=fonts.labelLarge)
+        }
     }
+    Gap(16)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -169,10 +185,9 @@ private data class Region(val key:String,val path:Path)
     val ui=LocalUi.current
     val alpha=LocalAlpha.current
     var expanded by rememberSaveable(query,selectedDay) { mutableStateOf(selectedDay || query.isNotBlank()) }
-    var extra by rememberSaveable { mutableStateOf(false) }
     val rows=session.rows
     val shown=remember(session,matches,alpha,ui) { ui.ordered(if(matches==null) rows else rows.filter { it.name in matches },alpha) { it.name } }
-    val title=remember(session,catalog,ui) { sessionName(session.title,rows,catalog,ui) }
+    val title=remember(session,catalog,ui) { sessionName(session.title,rows,catalog,ui).muscleLabel() }
     Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainer) {
         Column {
             Row(Modifier.fillMaxWidth().clickable { expanded=!expanded }.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -182,7 +197,7 @@ private data class Region(val key:String,val path:Path)
                     FlowRow(horizontalArrangement=Arrangement.spacedBy(14.dp)) {
                         Caption(ui.exercises(rows.size))
                         Caption(ui.sets(rows.sumOf { it.sets.size }))
-                        if(expanded) session.duration?.let { Caption(elapsed(it)) }
+                        session.duration?.let { Caption(ui("Duración ","Duration ")+elapsed(it)) }
                     }
                     if(!expanded && query.isNotBlank()) Caption(shown.joinToString("\n") { it.name })
                 }
@@ -194,11 +209,7 @@ private data class Region(val key:String,val path:Path)
             }
             AnimatedVisibility(expanded) {
                 Column(Modifier.padding(horizontal=16.dp)) {
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                        Text(ui("Tiempos y métricas","Timing and metrics"),Modifier.weight(1f),style=fonts.bodyMedium)
-                        Switch(extra,{extra=it})
-                    }
-                    val timed=extra && session.events.isNotEmpty()
+                    val timed=session.events.isNotEmpty()
                     val stackSets=narrowLayout || rows.any { r -> r.sets.any { it.type=="C" } }
                     shown.forEach { row ->
                         Gap(8)
@@ -211,31 +222,36 @@ private data class Region(val key:String,val path:Path)
                                 Icon(Icons.AutoMirrored.Rounded.ShowChart,null,Modifier.size(20.dp),tint=colors.primary)
                             }
                             val sets=remember(row,ui) { row.historySets(ui) }
-                            sets.forEachIndexed { i,set ->
-                                if(timed) session.switchTime(row,i)?.let { duration ->
-                                    TimeLine(ui("Entre ejercicios","Between exercises"),listOf(duration))
+                            if(timed && sets.any { it.time!=null }) {
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                                    Caption(ui("Series","Sets"))
+                                    Caption(ui("Hora de registro","Logged at"))
                                 }
-                                SetLine(set,stackSets,timed)
                             }
-                            if(extra) {
+                            sets.forEach { set -> SetLine(set,stackSets,timed) }
+                            val intervals=remember(row,session) { session.withinExerciseIntervals(row) }
+                            if(intervals.isNotEmpty()) {
                                 Gap(6)
-                                val intervals=session.withinExerciseIntervals(row)
-                                if(intervals.isNotEmpty()) {
-                                    TimeLine(ui("Entre series","Between sets"),intervals)
-                                    Gap(4)
+                                Caption(ui("Entre registros de series","Between set logs"))
+                                val numbers=row.slotNumbers()
+                                intervals.forEachIndexed { i,duration ->
+                                    if(duration!="—") DataRow(ui("Series ","Sets ")+
+                                        "${numbers[i]}–${numbers[i+1]}",duration)
                                 }
-                                val assisted=catalog[row.name]?.assisted==true
-                                val volume=row.work.workingVolume(assisted)
-                                val estimate=row.work.estimatedMax(assisted)
-                                if(volume!=null || estimate!=null) {
-                                    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                                        if(volume!=null) Caption(ui("Volumen ","Volume ")+ui.kg(volume)+"\u00a0"+ui.unit)
-                                        if(estimate!=null) Caption(ui("1RM est. ","Est. 1RM ")+ui.kg(estimate)+"\u00a0"+ui.unit)
-                                    }
+                            }
+                            val assisted=catalog[row.name]?.assisted==true
+                            val volume=row.work.workingVolume(assisted)
+                            val estimate=row.work.estimatedMax(assisted)
+                            if(volume!=null || estimate!=null) {
+                                Gap(10)
+                                FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(24.dp)) {
+                                    if(volume!=null) Stat(ui("Volumen","Volume"),ui.mass(volume))
+                                    if(estimate!=null) Stat(ui("1RM estimado","Estimated 1RM"),ui.mass(estimate))
                                 }
                             }
                         }
                     }
+                    if(matches==null) ExerciseChanges(session)
                 }
             }
         }
@@ -323,7 +339,7 @@ private data class Region(val key:String,val path:Path)
                         }
                         else {
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                                Stat(ui("Días con series","Days logged"),week.map { it.day }.distinct().size.toString(),Modifier.weight(1f))
+                                Stat(ui("Días de entrenamiento","Training days"),week.map { it.day }.distinct().size.toString(),Modifier.weight(1f))
                                 Stat(ui("Series de trabajo","Working sets"),week.sumOf { it.work.size }.toString(),Modifier.weight(1f))
                             }
                             Gap()

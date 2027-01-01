@@ -93,7 +93,7 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
 
 @Composable fun NumberPad(
     initialKg:Double?,initialReps:String?=null,step:Double=0.1,limit:Double?=null,assisted:Boolean=false,
-    submit:String,reason:String?=null,reference:Lift?=null,clock:(@Composable ()->Unit)?=null,
+    submit:String,suggested:Boolean=false,reference:Lift?=null,clock:(@Composable ()->Unit)?=null,
     save:(Double,Int?)->Unit
 ) {
     val ui=LocalUi.current
@@ -188,9 +188,9 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
         }
         if(compact && reference!=null) Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd) { clock() }
     }
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            Choices(listOf("kg","lb"),if(lb) 1 else 0) { i ->
+    Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+        Box(Modifier.width(152.dp)) {
+            Choices(listOf("kg","lb"),if(lb) 1 else 0,fitLabels=true) { i ->
                 val next=i==1
                 if(kg.isEmpty() || weight!=null) {
                     exact=weight
@@ -203,17 +203,8 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
                 editingKg=true
             }
         }
-        if(reason!=null) {
-            var why by remember { mutableStateOf(false) }
-            TextButton({why=true}) { Text(ui("Cómo se calcula","How it works")) }
-            if(why) Sheet({why=false}) {
-                Heading(ui("Valores sugeridos","Suggested values"))
-                Text(reason)
-                Caption(ui("Conversión","Conversion")+"   1 lb = "+ui.number("0.45359237")+" kg")
-            }
-        }
     }
-    if(reason!=null) {
+    if(suggested) {
         val changed=listOfNotNull(
             initialKg?.takeIf { it.displayWeight(lb).fmt()!=kg }?.let { units.mass(it) },
             initialReps?.takeIf { it.isNotEmpty() && it!=reps }?.let { "$it reps" })

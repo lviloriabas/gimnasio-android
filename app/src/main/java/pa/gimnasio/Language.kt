@@ -130,13 +130,25 @@ private val anatomyAndPlans = mapOf(
     "Glúteo y femoral" to "Glutes and hamstrings"
 )
 
+// Keep spreadsheet keys, exercise IDs and saved day titles stable.
+private val muscleLabels=mapOf(
+    "Glúteo" to "Glúteos", "Glúteo y femoral" to "Glúteos y femorales",
+    "Cuádriceps y femoral" to "Cuádriceps y femorales",
+    "Deltoide anterior" to "Deltoides anteriores", "Deltoide lateral" to "Deltoides laterales",
+    "Deltoide posterior" to "Deltoides posteriores", "Femoral" to "Femorales",
+    "Aductor" to "Aductores", "Abductor" to "Abductores", "Pantorrilla" to "Pantorrillas",
+    "Antebrazo" to "Antebrazos", "Trapecio" to "Trapecios", "Hombro" to "Hombros",
+    "Gemelo" to "Gemelos", "Pectoral" to "Pectorales", "Deltoide" to "Deltoides"
+)
+internal fun String.muscleLabel()=muscleLabels[this] ?: this
+
 val LocalUi = staticCompositionLocalOf { Ui() }
 private val accentsForSearch=Regex("\\p{M}+")
 private fun searchKey(s:String)=Normalizer.normalize(s,Normalizer.Form.NFD).replace(accentsForSearch,"").lowercase().replace('-',' ')
 internal class ExerciseSearch(names:Collection<String>,art:ArtLibrary?=null) {
     // Fold each distinct exercise and alias once, even with years of repeated entries.
     private val labels=names.distinct().associateWith { key ->
-        listOfNotNull(key,exerciseNames[key],spanishNames[key],anatomyAndPlans[key]).map(::searchKey) +
+        listOfNotNull(key,key.muscleLabel(),exerciseNames[key],spanishNames[key],anatomyAndPlans[key]).map(::searchKey) +
             art?.defaultFor(key)?.keys.orEmpty()
     }
     fun matches(query:String):Set<String> {
@@ -167,14 +179,14 @@ data class Ui(val english:Boolean=false,val monthFirst:Boolean=false,val sundayF
     fun kg(value:Double) = number(value.displayWeight(pounds).kgText())
     fun sets(n:Int) = if(english) if(n==1) "1 set" else "$n sets" else seriesLabel(n)
     fun exercises(n:Int) = if(n==1) this("1 ejercicio","1 exercise") else this("$n ejercicios","$n exercises")
-    fun name(key:String) = if(english) anatomyAndPlans[key] ?: key else key
+    fun name(key:String) = if(english) anatomyAndPlans[key] ?: anatomyAndPlans[key.muscleLabel()] ?: key else key.muscleLabel()
     fun load(s:Lift)=if(s.missingKg) this("Sin carga","Unweighted") else mass(s.kg)
     fun reps(s:Lift)=s.reps.fmt().let { number(it) }+
         if(s.reps==1.0) " rep" else " reps"
     fun matches(key:String,query:String):Boolean {
         if(query.isBlank()) return true
         val q=searchKey(query.trim())
-        return listOfNotNull(key,exerciseNames[key],spanishNames[key],anatomyAndPlans[key]).any { searchKey(it).contains(q) }
+        return listOfNotNull(key,key.muscleLabel(),exerciseNames[key],spanishNames[key],anatomyAndPlans[key]).any { searchKey(it).contains(q) }
     }
     fun <T> ordered(items:List<T>,alpha:Boolean,key:(T)->String):List<T> {
         if(!alpha) return items

@@ -159,8 +159,8 @@ incline-push-up|Flexiones inclinadas
 diamond-push-up|Flexiones diamante
 plank|Plancha
 side-plank|Plancha lateral
-cable-kickback|Patada de glúteo en polea
-machine-glute-kickback|Patada de glúteo en máquina
+cable-kickback|Patada de glúteos en polea
+machine-glute-kickback|Patada de glúteos en máquina
 dumbbell-lunge|Zancadas con mancuernas
 reverse-lunge|Zancadas inversas
 walking-lunge|Zancadas caminando

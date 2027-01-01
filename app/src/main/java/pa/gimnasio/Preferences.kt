@@ -47,7 +47,7 @@ fun accentScheme(index:Int,dark:Boolean):ColorScheme {
         Text(ui("Colores del celular","Phone colors"),Modifier.weight(1f))
         Switch(l.dynamic,{ v->db.edit { it.copy(dynamic=v) } })
     }
-    Caption(if(system && l.dynamic) ui("Elige otro color para sustituir el del celular","Pick a color to override your phone colors") else ui("Color de acento","Accent color"))
+    Caption(ui("Color de acento","Accent color"))
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.SpaceBetween) {
         accents.forEachIndexed { i,hex ->
             val checked=(!system || !l.dynamic) && i==l.accent
@@ -64,8 +64,8 @@ fun accentScheme(index:Int,dark:Boolean):ColorScheme {
 
 @Composable fun SettingLink(label:String,click:()->Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick=click).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
-        Text(label,Modifier.weight(1f),color=colors.primary,style=fonts.titleSmall)
-        Icon(Icons.Rounded.ChevronRight,null,tint=colors.primary)
+        Text(label,Modifier.weight(1f),color=colors.onSurface,style=fonts.bodyLarge)
+        Icon(Icons.Rounded.ChevronRight,null,tint=colors.onSurfaceVariant)
     }
 }
 

@@ -83,7 +83,7 @@ private fun Ui.visitCount(n:Int)=if(n==1) this("1 sesión","1 workout") else thi
                         FilterChip(selected==null,{day=null},{ Text(ui("Todos","All days")) })
                     }
                     items(history.days) { plan ->
-                        FilterChip(selected==plan.day,{day=plan.day},{ Text(plan.title) })
+                        FilterChip(selected==plan.day,{day=plan.day},{ Text(plan.title.muscleLabel()) })
                     }
                 }
                 Gap(8)
@@ -116,7 +116,7 @@ private fun Ui.visitCount(n:Int)=if(n==1) this("1 sesión","1 workout") else thi
                         .heightIn(min=60.dp).padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(change.exercise.name,style=fonts.bodyLarge)
-                            Caption(change.day+", "+ui.date(change.latest.day))
+                            Caption(change.day.muscleLabel()+", "+ui.date(change.latest.day))
                         }
                         change.delta?.let {
                             Text(ui.totalReps(it.toDouble(),true),style=fonts.labelLarge,
@@ -247,7 +247,7 @@ private fun MovementChange.message(ui:Ui):String {
         role=Role.Button,onClickLabel=ui("Ver motivo","See why")) { explain=true }.padding(vertical=6.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f)) {
-            Caption(ui("Consejo para ","Tip for ")+tip.day)
+            Caption(ui("Consejo para ","Tip for ")+tip.day.muscleLabel())
             Gap(4)
             Heading(ex.name)
             Gap(4)

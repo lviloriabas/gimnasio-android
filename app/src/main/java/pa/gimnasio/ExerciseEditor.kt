@@ -14,10 +14,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
-@Composable internal fun ExerciseLibrarySetting(s:State,db:Store) {
+@Composable internal fun ExerciseLibraryLink(s:State,db:Store) {
     val ui=LocalUi.current
     var open by rememberSaveable { mutableStateOf(false) }
-    SettingLink(ui("Ejercicios y notas","Exercises and notes")) { open=true }
+    SettingLink(ui("Catálogo de ejercicios","Exercise library")) { open=true }
     if(open) ExerciseChooser(s,db,emptySet(),{open=false},manage=true) {}
 }
 
@@ -51,10 +51,9 @@ import androidx.compose.ui.unit.dp
     val ui=LocalUi.current
     val editable=original==null || original.name in s.local.customExercises
     val groups=remember(s.catalog,ui) {
-        ui.ordered(s.catalog.values.flatMap { it.muscles.keys+it.group }.filter { it.isNotBlank() }.distinct(),true) { ui.name(it) }
+        ui.ordered(s.catalog.values.flatMap { it.muscles.keys+it.group }.filter { it.isNotBlank() }.distinctBy { it.muscleLabel() },true) { ui.name(it) }
     }
     var name by rememberSaveable { mutableStateOf(original?.name ?: query.take(80)) }
-    var note by rememberSaveable { mutableStateOf(s.local.exerciseNotes[name].orEmpty()) }
     var group by rememberSaveable { mutableStateOf(original?.group.orEmpty()) }
     var pick by rememberSaveable { mutableStateOf(false) }
     var low by rememberSaveable { mutableStateOf((original?.low ?: 8).toString()) }
@@ -96,14 +95,13 @@ import androidx.compose.ui.unit.dp
             if(exercise.step<0) Caption(ui("Usa hasta un decimal. Máximo ","Use up to one decimal. Maximum ")+ui.mass(2000.0))
             if(exercise.rest !in 0..3600) Caption(ui("De 0 a 3600 segundos.","From 0 to 3600 seconds."))
         }
-        NameField(note,ui("Nota fija","Pinned note"),180) {note=it}
         if(editable) Caption(ui("Se guarda en la app y en las copias de seguridad.","Saved in the app and backups."))
         if(failed) Caption(ui("El catálogo cambió. Revisa el ejercicio.","The catalog changed. Review this exercise."))
         Action(if(add) ui("Guardar y añadir","Save and add") else ui("Guardar","Save"),valid) {
             var ok=false
             db.update { state ->
                 if(original!=null && state.catalog[title]!=original) return@update state
-                val updated=try { state.saveExercise(exercise,note,original==null) }
+                val updated=try { state.saveExercise(exercise,state.local.exerciseNotes[title].orEmpty(),original==null) }
                     catch(_:IllegalArgumentException) { return@update state }
                 val l=updated.local
                 val drawings=art?.let { l.exerciseArt+(key to it) } ?: (l.exerciseArt-key)

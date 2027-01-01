@@ -108,7 +108,7 @@ import kotlinx.coroutines.*
                             Icon(Icons.Rounded.ExpandMore,null,Modifier.size(20.dp))
                         } else Text(ui("En curso","In progress"),color=colors.primary,style=fonts.labelLarge)
                         Gap(4)
-                        Text(p.title.ifBlank { ui("Entrenamiento libre","Free workout") },style=if(w==null) fonts.headlineMedium else fonts.titleLarge,fontWeight=FontWeight.Bold)
+                        Text(p.title.muscleLabel().ifBlank { ui("Entrenamiento libre","Free workout") },style=if(w==null) fonts.headlineMedium else fonts.titleLarge,fontWeight=FontWeight.Bold)
                         if(p.focus().isNotEmpty() && w==null) Text(ui.name(p.focus()),style=fonts.bodyMedium)
                         Gap(10)
                         if(w==null) {
@@ -196,7 +196,7 @@ import kotlinx.coroutines.*
             val last=b.history.lastOrNull { it.name==r.name }
             val remote=last==null || last in s.book.history
             if(w!=null) {
-                SetEditor(r,ex,last,remote,s.local.exerciseNotes[r.name],s.local.timer,w.first ?: opened,{ name=null;remove=r.name }) { index,set ->
+                SetEditor(r,ex,last,remote,s.local.timer,w.first ?: opened,{ name=null;remove=r.name }) { index,set ->
                     val lift=set?.copy(openedAt=opened.takeIf { it in 1..set.at } ?: set.at)
                     val edited=w.edit(r.name,index,lift)
                     val changed=if(edited.count==0) edited.copy(start=0) else edited
@@ -210,7 +210,6 @@ import kotlinx.coroutines.*
                     Caption(ui.sets(r.target))
                     Caption(ex.low.toString()+"–"+ex.high+" reps")
                 }
-                s.local.exerciseNotes[ex.name]?.let { Caption(it) }
                 MovementAndMuscles(ex)
                 Heading(ui.name(ex.group))
                 val other=ex.muscles.filterKeys { it!=ex.group }.keys
@@ -256,7 +255,7 @@ import kotlinx.coroutines.*
     Text(time,color=colors.primary,style=fonts.labelLarge.copy(fontFeatureSettings="tnum"))
 }
 
-@Composable fun SetEditor(row:Entry,ex:Exercise,last:Entry?,remote:Boolean,note:String?,timer:Boolean,started:Long,remove:()->Unit,save:(Int,Lift?)->Unit) {
+@Composable fun SetEditor(row:Entry,ex:Exercise,last:Entry?,remote:Boolean,timer:Boolean,started:Long,remove:()->Unit,save:(Int,Lift?)->Unit) {
     val ui=LocalUi.current
     var edit by rememberSaveable(row.sets) { mutableStateOf<Int?>(null) }
     var deleteSet by remember { mutableStateOf(false) }
@@ -270,7 +269,6 @@ import kotlinx.coroutines.*
         IconButton(remove) { Icon(Icons.Rounded.DeleteOutline,ui("Quitar ejercicio","Remove exercise")) }
         IconButton({info=!info}) { Icon(Icons.Rounded.Info,ui("Detalles del ejercicio","Exercise details")) }
     }
-    if(!note.isNullOrBlank()) Caption(note)
     val current=(index+1).coerceAtMost(ex.maxSets)
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         Text(ui("Serie ","Set ")+current+ui(" de "," of ")+maxOf(row.target,current),style=fonts.labelLarge,color=colors.primary)
@@ -304,25 +302,9 @@ import kotlinx.coroutines.*
     key(index,row.sets.size) {
         val manual=row.sets.lastOrNull()
         val reps=previous?.reps ?: manual?.reps ?: reference?.reps
-        val base=last?.work?.firstOrNull()?.kg
-        val reason=when {
-            previous!=null -> null
-            manual!=null -> ui("Se repiten el peso y las repeticiones de la última serie que guardaste hoy.",
-                "Uses the weight and reps from the last set you saved today.")
-            remote -> ui("Se usa la carga indicada en la hoja o la última registrada para esta serie. Las repeticiones vienen de la sesión anterior.",
-                "Uses the sheet load or the last logged weight for this set. Reps come from the previous workout.")
-            base!=null && suggestion!=null && base!=suggestion && last.work.all { it.kg==base && it.reps>=ex.high } ->
-                ui("Alcanzaste ${ex.high} reps en todas las series. ","You reached ${ex.high} reps in every set. ")+
-                    ui.mass(base)+(if(ex.assisted) " − " else " + ")+ui.mass(ex.step)+" = "+ui.mass(ex.nextLoad(base))+
-                    ui(". Se respeta el límite del equipo. Las reps se toman de la misma serie anterior.",
-                        ". Equipment limits apply. Reps come from the same set last time.")
-            suggestion!=null -> ui("Se parte de la última sesión. El peso cambia un incremento cuando completas todas las series previstas con la misma carga y al menos ${ex.high} reps.",
-                "Uses your last workout. Weight changes by one step once every planned set reaches ${ex.high} reps with the same load.")
-            else -> null
-        }
         NumberPad(suggestion,reps?.takeIf { it%1==0.0 }?.fmt().orEmpty(),ex.step,ex.limit,ex.assisted,
             if(edit==null) ui("Guardar serie","Save set") else ui("Corregir","Update"),
-            reason=reason,reference=reference,clock={ SetClock(started,row.sets.lastOrNull()?.at ?: 0L,if(timer) ex.rest else 0) }
+            suggested=previous==null,reference=reference,clock={ SetClock(started,row.sets.lastOrNull()?.at ?: 0L,if(timer) ex.rest else 0) }
         ) { kg,n -> save(index,Lift(kg,n!!,now())) }
     }
     if(edit!=null) {

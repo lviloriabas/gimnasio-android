@@ -36,6 +36,15 @@ class HistorySetTest {
         assertTrue(codec.decodeFromJsonElement<Book>(legacy).sessionTitles.isEmpty())
     }
 
+    @Test fun muscleLabelsKeepSheetKeysAndSearchableAliases() {
+        assertEquals("Glúteos",Ui().name("Glúteo"))
+        assertEquals("Glúteos y femorales",Ui().name("Glúteo y femoral"))
+        assertEquals("Cuádriceps y femorales","Cuádriceps y femoral".muscleLabel())
+        assertEquals("Deltoides laterales",Ui().name("Deltoide lateral"))
+        assertEquals("Front delts",Ui(true).name("Deltoide anterior"))
+        assertEquals(setOf("Glúteo"),ExerciseSearch(listOf("Glúteo")).matches("gluteos"))
+    }
+
     @Test fun namedDaysStayOriginalButGeneratedMuscleLabelsFollowTheInterface() {
         val book=parseBook(template)
         val rows=listOf(row("Lat pulldown"))

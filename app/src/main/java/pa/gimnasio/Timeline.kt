@@ -24,12 +24,14 @@ data class HistorySession(val start:Long,val title:String?,val rows:List<Entry>,
         }
         return (end-begin).coerceAtLeast(0)/1000
     }
-    fun interval(name:String,index:Int):Interval? {
-        val i=events.indexOfFirst { it.exercise==name && it.index==index }
+    fun interval(name:String,index:Int):Interval? =
+        intervalAt(events.indexOfFirst { it.exercise==name && it.index==index })
+
+    internal fun intervalAt(i:Int):Interval? {
         if(i<=0) return null
         val prev=events[i-1]
         val next=events[i]
-        val known=prev.exercise!=name && next.opened in prev.saved..next.saved
+        val known=prev.exercise!=next.exercise && next.opened in prev.saved..next.saved
         return Interval(prev.exercise,((if(known) next.opened else next.saved)-prev.saved)/1000,known)
     }
 }
@@ -76,7 +78,7 @@ internal fun sessionName(title:String?,rows:List<Entry>,catalog:Map<String,Exerc
     // Named days are user data, even when their title is also a muscle name.
     if(!title.isNullOrBlank()) return title
     val groups=rows.asSequence().mapNotNull { catalog[it.name]?.group?.trim()?.takeIf(String::isNotEmpty) }
-        .distinct().take(3).map(ui::name).toList()
+        .map(ui::name).distinct().take(3).toList()
     return when(groups.size) {
         0 -> ui("Entrenamiento","Workout")
         1 -> groups.first()
@@ -123,4 +125,10 @@ internal fun HistorySession.withinExerciseIntervals(row:Entry):List<String> {
     val gaps=row.sets.indices.map { interval(row.name,it)?.takeIf { gap -> gap.previous==row.name } }
     if(gaps.none { it!=null }) return emptyList()
     return gaps.drop(1).map { gap -> gap?.let { elapsed(it.seconds) } ?: "—" }
+}
+
+
+// The session timeline stays chronological even when exercise cards are sorted by name.
+internal fun HistorySession.changesOfExercise()=events.mapIndexedNotNull { i,event ->
+    intervalAt(i)?.takeIf { it.previous!=event.exercise }?.let { event to it }
 }

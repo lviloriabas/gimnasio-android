@@ -89,9 +89,9 @@ import com.google.android.gms.common.GoogleApiAvailability
             Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainer) {
                 Column(Modifier.padding(horizontal=16.dp,vertical=4.dp)) {
                     SettingLink(ui("Sincronización","Sync")) {open(2)}
-                    HorizontalDivider(color=colors.outlineVariant)
+                    Gap(8)
                     SettingLink(ui("Copias y archivos","Backups and files")) {open(3)}
-                    HorizontalDivider(color=colors.outlineVariant)
+                    Gap(8)
                     SettingLink(ui("Papelera","Trash")) {open(4)}
                 }
             }
@@ -106,13 +106,24 @@ import com.google.android.gms.common.GoogleApiAvailability
                 Switch(l.timer,{ enabled -> db.edit { it.copy(timer=enabled) } })
             }
             HealthSetting(db,s)
-            HorizontalDivider()
+            Gap(8)
             Heading(ui("Apariencia","Appearance"))
             Choices(listOf(ui("Sistema","System"),ui("Claro","Light"),ui("Oscuro","Dark")),l.theme) { theme->db.edit { it.copy(theme=theme) } }
             AccentPicker(l,db)
-            HorizontalDivider()
-            Heading(ui("Idioma y fecha","Language and date"))
+            Gap(8)
+            Heading(ui("Idioma y formatos","Language and formats"))
             Options(listOf("Español","English"),l.english) { value -> db.edit { it.copy(english=value) } }
+            val auto=ui("Idioma","Language")
+            Caption(ui("Separador decimal","Decimal separator"))
+            Choices(listOf(auto,ui("Coma","Comma"),ui("Punto","Point")),listOf(null,false,true).indexOf(l.decimalPoint),true) { i ->
+                db.configure { it.copy(decimalPoint=listOf(null,false,true)[i]) }
+            }
+            Caption(ui("Unidad de peso","Weight unit"))
+            Choices(listOf(auto,"kg","lb"),listOf(null,false,true).indexOf(l.pounds),true) { i ->
+                db.configure { it.copy(pounds=listOf(null,false,true)[i]) }
+            }
+            Caption(ui("Ejemplo","Example")+"   "+ui.mass(if(ui.pounds) 12.5*KG_PER_LB else 12.5))
+            Caption(ui("Formato de fecha","Date format"))
             Options(listOf(ui("DD/MM/AAAA","DD/MM/YYYY"),ui("MM/DD/AAAA","MM/DD/YYYY")),l.monthFirst) { value ->
                 db.edit { it.copy(monthFirst=value) }
             }
@@ -122,7 +133,7 @@ import com.google.android.gms.common.GoogleApiAvailability
             }
             Caption(ui("Se aplica al historial, los calendarios, las rachas y el progreso.",
                 "Applies to history, calendars, streaks and progress."))
-            HorizontalDivider()
+            Gap(8)
             if(s.book.tips.isNotEmpty()) SettingLink(ui("Recordatorios de la hoja","Spreadsheet reminders")) {tips=true}
             var credits by rememberSaveable { mutableStateOf(false) }
             SettingLink(ui("Ilustraciones y licencias","Artwork and licenses")) {credits=true}
@@ -169,11 +180,11 @@ import com.google.android.gms.common.GoogleApiAvailability
                 l.pending.forEach { change->
                     change.session?.let { DataRow(ui.date(date(it.start))+"  "+sessionName(it.plan.title,it.rows,s.catalog,ui),ui.sets(it.count)) }
                     change.correction?.let { DataRow(ui.date(date(it.to)),ui("Corregir sesión","Edit workout")) }
-                    change.weight?.let { DataRow(ui.date(date(it.at)),ui.kg(it.kg)+" kg") }
+                    change.weight?.let { DataRow(ui.date(date(it.at)),ui.mass(it.kg)) }
                     change.revision?.let { edit ->
                         DataRow(ui.date(edit.day),if(edit.replacement==null)
-                            ui("Eliminar ","Delete ")+ui.kg(edit.before[edit.index])+" kg"
-                            else ui("Corregir a ","Update to ")+ui.kg(edit.replacement)+" kg")
+                            ui("Eliminar ","Delete ")+ui.mass(edit.before[edit.index])
+                            else ui("Corregir a ","Update to ")+ui.mass(edit.replacement))
                     }
                 }
             }
@@ -188,7 +199,7 @@ import com.google.android.gms.common.GoogleApiAvailability
                     SettingLink(ui("Volver a autorizar","Authorize again")) {drive=l.drive;confirm=true}
                 }
                 SettingLink(ui("Desconectar cuenta","Disconnect account")) {db.disconnect()}
-                HorizontalDivider()
+                Gap(8)
                 Heading("Google Drive")
                 if(!l.drive) {
                     Caption(ui("Copia privada desactivada. Sheets sigue conectado.","Private backup off. Sheets remains connected."))
@@ -207,7 +218,7 @@ import com.google.android.gms.common.GoogleApiAvailability
             Gap()
         } else if(panel==3) {
             BackupControls(s,db)
-            HorizontalDivider()
+            Gap(8)
             if(remember { ctx.assets.list("").orEmpty().contains("template.xlsx") }) {
                 Heading(ui("Archivo independiente","Separate file"))
                 Caption(ui("Crea una copia con el historial y los pesajes, incluidos los pendientes. Se conserva el diseño de la hoja original.","Save your history and weigh-ins, including pending entries, in the original spreadsheet layout."))
@@ -215,7 +226,7 @@ import com.google.android.gms.common.GoogleApiAvailability
                     Text(if(exporting) ui("Preparando archivo","Preparing file") else ui("Guardar hoja de cálculo","Save spreadsheet"))
                 }
                 if(report.isNotEmpty()) Caption(ui.status(report))
-                HorizontalDivider()
+                Gap(8)
             }
         }
         Gap()
@@ -223,7 +234,7 @@ import com.google.android.gms.common.GoogleApiAvailability
     if(reviewing && weightReview!=null) Sheet({reviewing=false}) {
         Heading(ui("Revisar pesajes","Review weigh-ins"))
         Text(ui.date(weightReview.day),style=fonts.titleLarge)
-        fun readings(entries:List<Weight>)=entries.joinToString("\n") { ui.kg(it.kg)+" kg" }
+        fun readings(entries:List<Weight>)=entries.joinToString("\n") { ui.mass(it.kg) }
             .ifEmpty { ui("Sin pesaje","No weigh-in") }
         DataRow(ui("En el teléfono","On this phone"),readings(weightReview.device))
         DataRow(ui("En la hoja","In the spreadsheet"),readings(weightReview.remote))

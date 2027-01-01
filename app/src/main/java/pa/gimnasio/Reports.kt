@@ -111,12 +111,10 @@ private data class Region(val key:String,val path:Path)
             if(selected==null && week!=precedingWeek) {
                 precedingWeek=week
                 item(key="week-$week") {
-                    Gap(16)
-                    HorizontalDivider(thickness=2.dp,color=dataColors.plot.copy(alpha=.55f))
-                    Gap(6)
+                    Gap(20)
                     Text(ui("Semana del ","Week of ")+ui.interval(week,week.plusDays(6)),
                         Modifier.semantics { heading() },style=fonts.labelLarge,
-                        color=dataColors.plot,fontWeight=FontWeight.Bold)
+                        color=colors.onSurfaceVariant,fontWeight=FontWeight.Bold)
                 }
             }
             if(selected==null) item(key=day.toString()) {
@@ -125,7 +123,7 @@ private data class Region(val key:String,val path:Path)
                 Gap(8)
             }
             items(list,key={if(selected==null) it.start else "date-${it.start}"}) { session ->
-                HistoryCard(session,s.catalog,query,matches,selected!=null || session.start==all.values.first().first().start,
+                HistoryCard(session,s.catalog,query,matches,selected!=null,
                     showProgress={detail=it}) { edit(session) }
                 Gap(8)
             }
@@ -167,10 +165,11 @@ private data class Region(val key:String,val path:Path)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun HistoryCard(session:HistorySession,catalog:Map<String,Exercise>,query:String,matches:Set<String>?,latest:Boolean,showProgress:(String)->Unit,edit:()->Unit) {
+@Composable private fun HistoryCard(session:HistorySession,catalog:Map<String,Exercise>,query:String,matches:Set<String>?,selectedDay:Boolean,showProgress:(String)->Unit,edit:()->Unit) {
     val ui=LocalUi.current
     val alpha=LocalAlpha.current
-    var expanded by rememberSaveable(query,latest) { mutableStateOf(latest || query.isNotBlank()) }
+    var expanded by rememberSaveable(query,selectedDay) { mutableStateOf(selectedDay || query.isNotBlank()) }
+    var extra by rememberSaveable { mutableStateOf(false) }
     val rows=session.rows
     val shown=remember(session,matches,alpha,ui) { ui.ordered(if(matches==null) rows else rows.filter { it.name in matches },alpha) { it.name } }
     val title=remember(session,catalog,ui) { sessionName(session.title,rows,catalog,ui) }
@@ -183,7 +182,7 @@ private data class Region(val key:String,val path:Path)
                     FlowRow(horizontalArrangement=Arrangement.spacedBy(14.dp)) {
                         Caption(ui.exercises(rows.size))
                         Caption(ui.sets(rows.sumOf { it.sets.size }))
-                        session.duration?.let { Caption(elapsed(it)) }
+                        if(expanded) session.duration?.let { Caption(elapsed(it)) }
                     }
                     if(!expanded && query.isNotBlank()) Caption(shown.joinToString("\n") { it.name })
                 }
@@ -195,10 +194,14 @@ private data class Region(val key:String,val path:Path)
             }
             AnimatedVisibility(expanded) {
                 Column(Modifier.padding(horizontal=16.dp)) {
-                    val timed=session.events.isNotEmpty()
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        Text(ui("Tiempos y métricas","Timing and metrics"),Modifier.weight(1f),style=fonts.bodyMedium)
+                        Switch(extra,{extra=it})
+                    }
+                    val timed=extra && session.events.isNotEmpty()
                     val stackSets=narrowLayout || rows.any { r -> r.sets.any { it.type=="C" } }
                     shown.forEach { row ->
-                        HorizontalDivider(color=colors.outlineVariant)
+                        Gap(8)
                         Column(Modifier.fillMaxWidth().padding(bottom=14.dp)) {
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(
                                 role=Role.Button,onClickLabel=ui("Ver progreso","View progress")) { showProgress(row.name) }
@@ -209,24 +212,26 @@ private data class Region(val key:String,val path:Path)
                             }
                             val sets=remember(row,ui) { row.historySets(ui) }
                             sets.forEachIndexed { i,set ->
-                                session.switchTime(row,i)?.let { duration ->
+                                if(timed) session.switchTime(row,i)?.let { duration ->
                                     TimeLine(ui("Entre ejercicios","Between exercises"),listOf(duration))
                                 }
                                 SetLine(set,stackSets,timed)
                             }
-                            Gap(6)
-                            val intervals=session.withinExerciseIntervals(row)
-                            if(intervals.isNotEmpty()) {
-                                TimeLine(ui("Entre series","Between sets"),intervals)
-                                Gap(4)
-                            }
-                            val assisted=catalog[row.name]?.assisted==true
-                            val volume=row.work.workingVolume(assisted)
-                            val estimate=row.work.estimatedMax(assisted)
-                            if(volume!=null || estimate!=null) {
-                                FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                                    if(volume!=null) Caption(ui("Volumen ","Volume ")+ui.kg(volume)+"\u00a0kg")
-                                    if(estimate!=null) Caption(ui("1RM est. ","Est. 1RM ")+ui.kg(estimate)+"\u00a0kg")
+                            if(extra) {
+                                Gap(6)
+                                val intervals=session.withinExerciseIntervals(row)
+                                if(intervals.isNotEmpty()) {
+                                    TimeLine(ui("Entre series","Between sets"),intervals)
+                                    Gap(4)
+                                }
+                                val assisted=catalog[row.name]?.assisted==true
+                                val volume=row.work.workingVolume(assisted)
+                                val estimate=row.work.estimatedMax(assisted)
+                                if(volume!=null || estimate!=null) {
+                                    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                                        if(volume!=null) Caption(ui("Volumen ","Volume ")+ui.kg(volume)+"\u00a0"+ui.unit)
+                                        if(estimate!=null) Caption(ui("1RM est. ","Est. 1RM ")+ui.kg(estimate)+"\u00a0"+ui.unit)
+                                    }
                                 }
                             }
                         }
@@ -323,7 +328,7 @@ private data class Region(val key:String,val path:Path)
                             }
                             Gap()
                             if(!byMuscle) {
-                                fun volume(rows:List<Entry>)=rows.knownVolume(b.catalog)?.let { ui.kg(it)+" kg" }
+                                fun volume(rows:List<Entry>)=rows.knownVolume(b.catalog)?.let { ui.mass(it) }
                                     ?: ui("Sin datos","No data")
                                 DataRow(ui("Volumen con carga","Loaded volume"),volume(week))
                                 Gap(4)
@@ -331,7 +336,7 @@ private data class Region(val key:String,val path:Path)
                                     "Only unassisted working sets with recorded weight."))
                                 Gap(20)
                                 week.groupBy { it.day }.toSortedMap(reverseOrder()).forEach { (day,list)->
-                                    HorizontalDivider(color=colors.outlineVariant)
+                                    Gap(8)
                                     Row(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) { Heading(ui.namedDate(day));Caption(ui.exercises(list.distinctBy { it.name }.size)) }
                                         Text(volume(list),fontWeight=FontWeight.Medium)
@@ -348,7 +353,7 @@ private data class Region(val key:String,val path:Path)
                     }
                     if(byMuscle) items(muscles) { group->
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                            Text(ui.name(group.key));Text(group.value.fmt().let { if(ui.english) it else it.replace('.',',') })
+                            Text(ui.name(group.key));Text(group.value.fmt().let { ui.number(it) })
                         }
                         LinearProgressIndicator({(group.value/muscles.first().value).toFloat()},Modifier.fillMaxWidth().padding(vertical=9.dp),color=dataColors.plot)
                     }
@@ -391,7 +396,7 @@ private data class Region(val key:String,val path:Path)
     if(multiple) Sheet({multiple=false}) {
         Heading(ui.date(chosen))
         ordered.filter { date(s.weights[it].at)==chosen }.forEachIndexed { i,pos ->
-            DataRow(ui("Registro ${i+1}","Entry ${i+1}"),ui.kg(s.weights[pos].kg)+" kg",
+            DataRow(ui("Registro ${i+1}","Entry ${i+1}"),ui.mass(s.weights[pos].kg),
                 Modifier.clickable { multiple=false;edit(pos) }.padding(vertical=14.dp))
         }
     }
@@ -402,7 +407,7 @@ private data class Region(val key:String,val path:Path)
         var stale by rememberSaveable { mutableStateOf(false) }
         fun close() { editing=null;weighing=false }
         fun save(value:Double?) {
-            if(original!=null && value?.fmt()==original.fmt()) { close(); return }
+            if(original!=null && value==original) { close(); return }
             if(selection==null && chosen>date()) { stale=true;return }
             if(db.saveWeight(value,selection,chosen)) {
                 close()
@@ -418,7 +423,7 @@ private data class Region(val key:String,val path:Path)
         } else if(deleting && selection!=null) {
             Sheet({deleting=false}) {
                 Heading(ui("¿Eliminar pesaje?","Delete weigh-in?"))
-                DataRow(ui.date(selection.day),ui.kg(selection.before[selection.index])+" kg")
+                DataRow(ui.date(selection.day),ui.mass(selection.before[selection.index]))
                 if(selection.before.size>1) Caption(ui("Registro ${selection.index+1} de ${selection.before.size}",
                     "Entry ${selection.index+1} of ${selection.before.size}"))
                 val pending=s.local.pending.lastOrNull { it.weightDay==selection.day }
@@ -450,7 +455,7 @@ private data class Region(val key:String,val path:Path)
                     }
                 }
                 pad.SaveableStateProvider("weight") {
-                    NumberPad((original ?: recent?.kg)?.fmt().orEmpty(),submit=ui("Guardar","Save")) { value,_ -> save(value) }
+                    NumberPad(original ?: recent?.kg,submit=ui("Guardar","Save")) { value,_ -> save(value) }
                 }
             }
         }
@@ -460,16 +465,16 @@ private data class Region(val key:String,val path:Path)
             if(recent!=null) {
                 val d=date(recent.at)
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    Text(ui.kg(recent.kg)+" kg",Modifier.weight(1f),style=fonts.displaySmall,fontWeight=FontWeight.Bold)
+                    Text(ui.mass(recent.kg),Modifier.weight(1f),style=fonts.displaySmall,fontWeight=FontWeight.Bold)
                     Caption(ui.date(d))
                 }
                 Gap()
                 val avg=weights.averageWeek(d) ?: recent.kg
                 val prev=weights.averageWeek(d.minusDays(7))
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Stat(ui("Media de 7 días","7-day average"),ui.kg(avg)+" kg",Modifier.weight(1f))
+                    Stat(ui("Media de 7 días","7-day average"),ui.mass(avg),Modifier.weight(1f))
                     if(prev!=null) Stat(ui("Cambio semanal","Weekly change"),
-                        (if(avg-prev>=.05) "+" else "")+ui.kg(avg-prev)+" kg",Modifier.weight(1f))
+                        (if((avg-prev).displayWeight(ui.pounds)>=.05) "+" else "")+ui.mass(avg-prev),Modifier.weight(1f))
                 }
                 Gap(18)
             }
@@ -507,10 +512,10 @@ private data class Region(val key:String,val path:Path)
                 .heightIn(min=54.dp).padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(16.dp)) {
                 Caption(ui.date(date(weight.at)),Modifier.weight(1f))
-                Text(ui.kg(weight.kg)+" kg",style=fonts.bodyLarge.copy(fontFeatureSettings="tnum"),fontWeight=FontWeight.Medium)
+                Text(ui.mass(weight.kg),style=fonts.bodyLarge.copy(fontFeatureSettings="tnum"),fontWeight=FontWeight.Medium)
                 Icon(Icons.Rounded.Edit,null,Modifier.size(18.dp),tint=colors.onSurfaceVariant)
             }
-            HorizontalDivider(color=colors.outlineVariant.copy(alpha=.5f))
+            Gap(8)
         }
     }
 }

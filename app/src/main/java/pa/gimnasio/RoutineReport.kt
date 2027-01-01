@@ -12,7 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -100,29 +99,19 @@ private fun Ui.visitCount(n:Int)=if(n==1) this("1 sesión","1 workout") else thi
                 report.tips.firstOrNull()?.let { tip ->
                     item {
                         Gap(20)
-                        Heading(ui("Consejo para ","Tip for ")+tip.day)
                         key(tip) { AdviceLine(tip,openExercise) }
                     }
                 }
+                val comparable=report.changes.filter { it.delta!=null }
+                if(comparable.isEmpty()) return@LazyColumn
                 item {
-                    Gap(24)
+                    Gap(20)
                     Heading(ui("Cambio de repeticiones","Rep changes"))
-                    val n=report.changes.count { it.delta!=null }
-                    val total=report.changes.size
-                    if(n>0) {
-                        Gap(8)
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            Stat(ui("Más reps","More reps"),report.changes.count { (it.delta ?: 0)>0 }.toString(),Modifier.weight(1f),dataColors.gain)
-                            Stat(ui("Igual","Same"),report.changes.count { it.delta==0 }.toString(),Modifier.weight(1f))
-                            Stat(ui("Menos reps","Fewer reps"),report.changes.count { (it.delta ?: 0)<0 }.toString(),Modifier.weight(1f),dataColors.loss)
-                        }
-                        Gap(8)
-                    }
-                    Caption(ui("$n de $total comparables. Se contrastan las dos últimas sesiones de cada día con las mismas cargas y series.",
-                        "$n of $total comparable. Each day’s last two workouts need matching loads and sets."))
+                    Caption(ui("Últimas dos sesiones con la misma carga y series.",
+                        "Last two workouts with matching loads and sets."))
                     Gap(6)
                 }
-                items(report.changes) { change ->
+                items(comparable) { change ->
                     Row(Modifier.fillMaxWidth().clickable { openExercise(change.exercise.name) }
                         .heightIn(min=60.dp).padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -135,7 +124,6 @@ private fun Ui.visitCount(n:Int)=if(n==1) this("1 sesión","1 workout") else thi
                         }
                         Icon(Icons.Rounded.ChevronRight,ui("Ver ejercicio","View exercise"),tint=colors.onSurfaceVariant)
                     }
-                    HorizontalDivider(color=colors.outlineVariant.copy(alpha=.5f))
                 }
             }
         }
@@ -145,27 +133,25 @@ private fun Ui.visitCount(n:Int)=if(n==1) this("1 sesión","1 workout") else thi
 @Composable private fun WeeklyBars(weeks:List<TrainingWeek>,today:LocalDate,period:ChartPeriod,choose:(ChartPeriod)->Unit) {
     val ui=LocalUi.current
     val peak=weeks.maxOf { it.sets }.coerceAtLeast(1)
-    val pageSize=6
-    var page by remember(weeks,period) { mutableIntStateOf(0) }
+    val pageSize=if(narrowLayout) 4 else 6
+    var page by remember(weeks,period,pageSize) { mutableIntStateOf(0) }
     val end=weeks.size-page*pageSize
     val first=(end-pageSize).coerceAtLeast(0)
-    val visible=weeks.subList(first,end).asReversed()
-    val span=ui.interval(weeks.first().from,minOf(today,weeks.last().start.plusDays(6)))
+    val visible=weeks.subList(first,end)
+    val span=ui.interval(visible.first().from,minOf(today,visible.last().start.plusDays(6)))
     var detail by remember(weeks) { mutableStateOf<TrainingWeek?>(null) }
     detail?.let { focus ->
         Sheet({detail=null}) {
             Heading(ui("Trabajo por músculo","Work by muscle"))
             Caption(ui.interval(focus.from,minOf(today,focus.start.plusDays(6)))+", "+ui.visitCount(focus.sessions))
             Heading(ui.sets(focus.sets)+ui(" de trabajo"," of work"))
-            if(focus.unknown>0) Text(ui("Sin clasificar y fuera del total, ","Unclassified and excluded, ")+
-                ui.sets(focus.unknown),color=dataColors.attention)
             if(focus.muscles.isEmpty()) Caption(ui("Sin series asignadas a músculos.","No sets assigned to muscles."))
             else {
                 Caption(ui("Series directas y aportes parciales estimados según el catálogo. Una serie puede trabajar varios músculos.",
                     "Direct sets and estimated partial contributions from the catalog. A set can train several muscles."))
                 val peakWork=focus.muscles.values.maxOfOrNull { it.total } ?: 1.0
                 for((name,work) in focus.muscles.entries.sortedByDescending { it.value.total }) {
-                    val number=work.total.fmt().let { if(ui.english) it else it.replace('.',',') }
+                    val number=work.total.fmt().let { ui.number(it) }
                     Column {
                         DataRow(ui.name(name),number)
                         Gap(4)
@@ -174,64 +160,50 @@ private fun Ui.visitCount(n:Int)=if(n==1) this("1 sesión","1 workout") else thi
                             if(work.indirect>0) Box(Modifier.weight(work.indirect.toFloat()).fillMaxHeight().background(dataColors.plot.copy(alpha=.40f)))
                             if(work.total<peakWork) Spacer(Modifier.weight((peakWork-work.total).toFloat()))
                         }
-                        val partial=work.indirect.fmt().let { if(ui.english) it else it.replace('.',',') }
+                        val partial=work.indirect.fmt().let { ui.number(it) }
                         Text(ui("Directas ${work.direct}, aporte indirecto $partial","Direct ${work.direct}, indirect contribution $partial"),
                             style=fonts.bodySmall,color=colors.onSurfaceVariant)
                     }
                 }
-                StudyLink("Pelland 2026","41343037")
+                // Fractional volume, Pelland 2026, PMID 41343037.
             }
         }
     }
     Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainer) {
         Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)) {
             ChartHeader(ui("Series de trabajo","Working sets"),period,choose)
-            Text(span,style=fonts.bodyMedium)
-            Text(ui.weekSpan(),style=fonts.bodySmall,color=colors.onSurfaceVariant)
-            Gap(8)
-            visible.forEach { week ->
-                val finish=minOf(week.start.plusDays(6),today)
-                val partial=finish<week.start.plusDays(6)
-                val stamp=ui.interval(week.from,finish,week.from.year!=weeks.last().start.year)
-                val ink=dataColors.plot
-                val enabled=week.sessions>0
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled=enabled,role=Role.Button,onClickLabel=ui("Ver trabajo por músculo","Show work by muscle")) { detail=week }
-                    .heightIn(min=52.dp).padding(vertical=5.dp),
-                    verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stamp,style=fonts.labelLarge)
-                        Gap(5)
-                        Box(Modifier.fillMaxWidth().height(9.dp).background(ink.copy(alpha=.10f),RoundedCornerShape(5.dp))) {
-                            if(week.sets>0) Box(Modifier.fillMaxWidth(week.sets.toFloat()/peak)
-                                .fillMaxHeight().background(ink,RoundedCornerShape(5.dp)))
-                        }
-                        if(partial) Text(ui("En curso","In progress"),style=fonts.labelSmall,color=dataColors.attention)
-                        if(week.from!=week.start) Text(ui("Semana parcial","Partial week"),
-                            style=fonts.labelSmall,color=dataColors.attention)
-                        if(week.unknown>0) Text(ui("Sin clasificar","Unclassified")+" (${week.unknown})",
-                            style=fonts.labelSmall,color=dataColors.attention)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(horizontalAlignment=Alignment.End) {
-                        Text(ui.sets(week.sets),style=fonts.labelLarge,color=if(enabled) ink else colors.onSurfaceVariant)
-                        Text(ui.visitCount(week.sessions),style=fonts.bodySmall,color=colors.onSurfaceVariant)
-                    }
-                    if(enabled) Icon(Icons.Rounded.ChevronRight,null,Modifier.size(18.dp),tint=colors.onSurfaceVariant)
-                    else Spacer(Modifier.width(18.dp))
+            val paged=weeks.size>pageSize
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                if(paged) IconButton({page++},enabled=first>0) {
+                    Icon(Icons.Rounded.ChevronLeft,ui("Semanas anteriores","Earlier weeks"))
+                }
+                Text(span,Modifier.weight(1f),style=fonts.bodyMedium,color=colors.onSurfaceVariant,
+                    textAlign=if(paged) androidx.compose.ui.text.style.TextAlign.Center else null)
+                if(paged) IconButton({page--},enabled=page>0) {
+                    Icon(Icons.Rounded.ChevronRight,ui("Semanas siguientes","Later weeks"))
                 }
             }
-            if(weeks.size>pageSize) {
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-                    horizontalArrangement=Arrangement.SpaceBetween) {
-                    IconButton({page++},enabled=first>0) {
-                        Icon(Icons.Rounded.ChevronLeft,ui("Semanas anteriores","Earlier weeks"))
-                    }
-                    val n=weeks.size
-                    Text(ui("Semanas ${n-end+1}–${n-first} de $n","Weeks ${n-end+1}–${n-first} of $n"),
-                        style=fonts.labelMedium)
-                    IconButton({page--},enabled=page>0) {
-                        Icon(Icons.Rounded.ChevronRight,ui("Semanas siguientes","Later weeks"))
+            Gap(12)
+            Row(Modifier.fillMaxWidth().padding(bottom=8.dp)) {
+                visible.forEach { week ->
+                    val finish=minOf(week.start.plusDays(6),today)
+                    val (days,month)=ui.weekLabel(week.from,finish)
+                    val description=ui.interval(week.from,finish)+", "+ui.sets(week.sets)+", "+ui.visitCount(week.sessions)
+                    val click=if(week.sessions==0) Modifier else Modifier.clickable(role=Role.Button,
+                        onClickLabel=ui("Ver trabajo por músculo","Show work by muscle")) { detail=week }
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).then(click)
+                        .clearAndSetSemantics { contentDescription=description },
+                        horizontalAlignment=Alignment.CenterHorizontally) {
+                        val height=(112f*week.sets/peak).dp
+                        Spacer(Modifier.height(112.dp-height))
+                        Text(week.sets.toString(),style=fonts.labelLarge,fontWeight=FontWeight.Bold)
+                        Gap(5)
+                        Box(Modifier.widthIn(max=54.dp).fillMaxWidth(.61f).height(height)
+                            .clip(RoundedCornerShape(topStart=7.dp,topEnd=7.dp)).background(dataColors.plot))
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.outlineVariant))
+                        Gap(6)
+                        FittedLabel(days,fonts.labelMedium.copy(color=colors.onSurface))
+                        FittedLabel(month,fonts.labelMedium.copy(color=colors.onSurfaceVariant))
                     }
                 }
             }
@@ -245,19 +217,19 @@ private fun MovementChange.message(ui:Ui):String {
     val work=latest.work
     val reps=work.sumOf { it.reps.toInt() }
     val current=work.first().kg
-    val weight=ui.kg(current)+" kg"+if(exercise.assisted) ui(" de ayuda"," assistance") else ""
+    val weight=ui.mass(current)+if(exercise.assisted) ui(" de ayuda"," assistance") else ""
     val hold=if(current==0.0) ui("Mantén la carga","Keep the load") else ui("Mantén $weight","Keep $weight")
-    val load=next?.let { ui.kg(it)+" kg" }
+    val load=next?.let { ui.mass(it) }
     return when(cue) {
         Cue.INCREASE -> if(exercise.assisted) ui("Si mantienes la técnica, prueba con $load de ayuda.",
-            "If form holds, try $load of assistance.") else ui("Prueba $load si el equipo lo permite y mantienes la técnica.",
-            "Try $load if available and your form holds.")
-        Cue.RANGE -> ui("Dos sesiones por debajo de $low reps. Revisa la carga para llegar con buena técnica.",
-            "Two workouts below $low reps. Review the load to reach that target with good form.")
+            "If form holds, try $load of assistance.") else ui("Prueba $load si puedes mantener la técnica.",
+            "Try $load if your form holds.")
+        Cue.RANGE -> ui("Ajusta la carga para lograr $low reps con buena técnica.",
+            "Adjust the load to reach $low reps with good form.")
         Cue.REPEAT -> {
             val short=work.indices.first { work[it].reps<low && prior!!.work[it].reps<low }+1
-            ui("Revisa la serie $short. En ambas sesiones quedó por debajo de $low reps.",
-                "Review set $short. It fell below $low reps in both workouts.")
+            ui("Intenta llegar a $low reps en la serie $short con buena técnica.",
+                "Aim for $low reps with good form in set $short.")
         }
         Cue.REPS -> ui("$hold e intenta pasar de $reps a ${reps+1} reps en total.",
             "$hold and aim for ${reps+1} total reps, up from $reps.")
@@ -271,52 +243,49 @@ private fun MovementChange.message(ui:Ui):String {
     val ui=LocalUi.current
     var explain by remember { mutableStateOf(false) }
     val ex=tip.exercise
-    val ink=when(tip.cue) {
-        Cue.INCREASE,Cue.REPS -> dataColors.gain
-        Cue.RANGE,Cue.REPEAT -> dataColors.attention
-        else -> dataColors.plot
-    }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(
-        role=Role.Button,onClickLabel=ui("Ver motivo","See why")) { explain=true }.padding(vertical=12.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            Text(ex.name,Modifier.weight(1f),style=fonts.titleSmall,color=ink)
-            Icon(Icons.Rounded.Info,ui("Por qué","Why"),Modifier.size(20.dp),tint=ink)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(
+        role=Role.Button,onClickLabel=ui("Ver motivo","See why")) { explain=true }.padding(vertical=6.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f)) {
+            Caption(ui("Consejo para ","Tip for ")+tip.day)
+            Gap(4)
+            Heading(ex.name)
+            Gap(4)
+            Text(tip.message(ui),style=fonts.bodyMedium)
         }
-        Gap(3)
-        Text(tip.message(ui),style=fonts.bodyLarge)
+        Icon(Icons.Rounded.ChevronRight,null,tint=colors.onSurfaceVariant)
     }
-    HorizontalDivider(color=colors.outlineVariant.copy(alpha=.55f))
     if(explain) Sheet({explain=false}) {
+        var logic by remember { mutableStateOf(false) }
         Heading(ex.name)
         Text(tip.message(ui))
-        Caption(tip.day+", "+ui("rango actual","current range")+" ${ex.low}–${ex.high} reps")
+        val weight=ui.mass(tip.latest.work.first().kg)+if(ex.assisted) ui(" de ayuda"," assistance") else ""
+        DataRow(ui("Carga","Load"),weight)
+        DataRow(ui("Objetivo por serie","Target per set"),"${ex.low}–${ex.high} reps")
         listOfNotNull(tip.prior,tip.latest).forEach { row ->
-            val work=row.work
-            Column {
-                Heading(ui.date(row.day))
-                Text(ui.kg(work.first().kg)+" kg"+if(ex.assisted) ui(" de ayuda"," assistance") else "")
-                Text(work.joinToString(", ") { it.reps.fmt() }+ui(" reps por serie"," reps per set"))
-            }
+            DataRow(ui.date(row.day),row.work.joinToString(", ") { it.reps.fmt() }+" reps")
         }
-        if(tip.target==null) Caption(ui("Sin meta histórica confirmada. Se comparan las series anotadas.",
-            "Historical target unknown. Only recorded sets are compared."))
-        Caption(ui("Puedes progresar en repeticiones o carga. La app exige dos sesiones al máximo del rango antes de proponer un salto. Es una regla práctica y el salto depende de tu equipo.",
-            "Reps and load can both progress. The app requires two workouts at the top of the range before suggesting an increase. This is a practical rule and the step depends on your equipment."))
-        FlowRow {
-            StudyLink("ACSM 2026","41843416")
-            StudyLink("Plotkin 2022","36199287")
+        TextButton({logic=!logic}) {
+            Text(ui("Cómo se calcula","How it works"))
+            Icon(if(logic) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,null)
+        }
+        if(logic) {
+            // ACSM 2026, PMID 41843416. Plotkin 2022, PMID 36199287.
+            // The two-visit threshold and one-rep step are app heuristics.
+            Caption(when(tip.cue) {
+                Cue.INCREASE -> ui("Dos sesiones con al menos ${ex.high} reps en cada serie. ",
+                    "Two sessions with at least ${ex.high} reps in every set. ")+weight+
+                    (if(ex.assisted) " − " else " + ")+ui.mass(ex.step)+" = "+ui.mass(requireNotNull(tip.next))
+                Cue.REPS -> ui("Mejoraste todas las series. Suma una repetición al total de la última sesión.",
+                    "All sets improved. Add one rep to your last total.")
+                Cue.RANGE -> ui("Todas las series quedaron por debajo de ${ex.low} reps en ambas sesiones.",
+                    "All sets were below ${ex.low} reps in both workouts.")
+                Cue.REPEAT -> ui("La misma serie quedó por debajo de ${ex.low} reps dos veces.",
+                    "The same set fell below ${ex.low} reps twice.")
+                else -> ui("Alcanzaste el máximo dos veces. Falta confirmar cuántas series estaban previstas.",
+                    "You reached the top twice. The planned set count is unknown.")
+            })
         }
         Action(ui("Ver progreso del ejercicio","View exercise progress")) { explain=false; openExercise(ex.name) }
     }
-}
-
-@Composable private fun StudyLink(label:String,id:String) {
-    val uri=LocalUriHandler.current
-    val view=androidx.compose.ui.platform.LocalContext.current
-    TextButton({
-        try { uri.openUri("https://pubmed.ncbi.nlm.nih.gov/$id/") }
-        catch(_:IllegalArgumentException) {
-            android.widget.Toast.makeText(view,"PubMed $id",android.widget.Toast.LENGTH_LONG).show()
-        }
-    }) { Text(label) }
 }

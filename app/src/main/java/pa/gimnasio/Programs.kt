@@ -79,7 +79,7 @@ import androidx.compose.ui.unit.dp
                         if(!compact) PlanCounts()
                     }
                     plans.forEach { plan ->
-                        HorizontalDivider(Modifier.padding(horizontal=16.dp),color=colors.outlineVariant.copy(alpha=.5f))
+                        Gap(8)
                         PlanOption(plan,plan.key()==selected.key(),compact) {
                             db.edit { it.copy(selectedPlan=plan.key()) }
                             close()
@@ -171,7 +171,7 @@ fun Plan.focus()=if(day.startsWith("Día ") && day.contains("("))
             NameField(program.name,ui("Nombre de la rutina","Routine name")) { update(program.copy(name=it)) }
             if(duplicate) Caption(ui("Ya existe una rutina con ese nombre.","That routine already exists."))
             program.days.forEachIndexed { i,d ->
-                HorizontalDivider()
+                Gap(8)
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
                         NameField(d.day,ui("Entrenamiento, por ejemplo Torso","Workout, e.g. Upper body")) { change(i,d.copy(day=it)) }

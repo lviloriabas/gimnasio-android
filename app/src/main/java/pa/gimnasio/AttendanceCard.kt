@@ -106,10 +106,10 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
                     else -> ui("$n de $goal esta semana","$n of $goal this week")
                 }
                 if(data.met) {
-                    Icon(Icons.Rounded.CheckCircle,null,Modifier.size(18.dp),tint=dataColors.gain)
+                    Icon(Icons.Rounded.CheckCircle,null,Modifier.size(18.dp),tint=colors.primary)
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(progress,Modifier.weight(1f),style=fonts.bodyMedium,color=if(data.met) dataColors.gain else colors.onSurfaceVariant)
+                Text(progress,Modifier.weight(1f),style=fonts.bodyMedium,color=colors.onSurfaceVariant)
                 TextButton({pick=null;calendarOpen=true},contentPadding=PaddingValues(horizontal=6.dp)) {
                     Icon(Icons.Rounded.CalendarMonth,null,Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -147,7 +147,7 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
 // The satellite travels along its orbit as visits accumulate through the week.
 @Composable private fun Orbit(progress:Float) {
     val fraction by animateFloatAsState(progress,label="Visits")
-    val planet=if(progress>=1f) dataColors.gain else dataColors.plot
+    val planet=colors.primary
     val gap=colors.surfaceContainer
     Canvas(Modifier.size(56.dp)) {
         val d=size.minDimension
@@ -296,7 +296,7 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
         else -> ui("$count visitas este mes","$count visits this month")
     })
     if(data.best.isNotEmpty()) {
-        HorizontalDivider()
+        Gap(8)
         Heading(ui("Mejores rachas","Best streaks"))
         data.best.forEach { run ->
             Column {

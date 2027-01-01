@@ -76,8 +76,8 @@ private fun compareMovement(ex:Exercise,visits:List<RoutineVisit>,current:Plan?,
     if(work.all { it.reps>=ex.high }) {
         if(before.any { it.reps<ex.high }) return result(delta)
         if(target==null) return result(delta,Cue.CONFIRM)
-        val next=(load+if(ex.assisted) -ex.step else ex.step).fmt().toDouble()
-        if(load>0 && ex.step>0 && next!=load && next in 0.0..(ex.limit ?: 2000.0) && ex.step.fmt().toDouble()==ex.step)
+        val next=ex.nextLoad(load)
+        if(load>0 && ex.step>0 && next!=load && next in 0.0..(ex.limit ?: 2000.0) && (ex.step.fmt().toDouble()==ex.step || inputWeight(ex.step.displayWeight(true).fmt(),true)==ex.step))
             return result(delta,Cue.INCREASE,next)
         return result(delta)
     }

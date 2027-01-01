@@ -23,12 +23,12 @@ private fun Measure.title(ui:Ui,assisted:Boolean)=when(this) {
 }
 
 private fun Measure.explain(ui:Ui,assisted:Boolean)=when(this) {
-    Measure.LOAD -> if(assisted) ui("Menos kilos de ayuda indican menos asistencia.","A lower value means less assistance.")
+    Measure.LOAD -> if(assisted) ui("Menos peso de ayuda indica menos asistencia.","A lower value means less assistance.")
         else ui("El mayor peso registrado en una serie de trabajo.","The heaviest weight in a working set.")
     Measure.REPS -> ui("Suma de las repeticiones de trabajo de la sesión.","Total reps across working sets in a workout.")
     Measure.VOLUME -> ui("Peso por repeticiones, sumado en todas las series con carga conocida. Se omiten sesiones incompletas.",
         "Load times reps across working sets. Sessions with missing loads are skipped.")
-    Measure.MAX -> ui("Estimación de la carga para una repetición a partir del peso y las repeticiones. No es un peso levantado.",
+    Measure.MAX -> ui("Para cada serie se calcula peso × (1 + repeticiones / 30). Se muestra el mayor resultado.",
         "Estimated load for one rep based on weight and reps. This is a prediction.")
 }
 
@@ -38,14 +38,14 @@ private fun Measure.explain(ui:Ui,assisted:Boolean)=when(this) {
     val ui=LocalUi.current
     val lift=value.lift
     val stamp=ui.date(value.session.day)+if(sameDay) "  "+clock(value.session.start) else ""
-    val amount=if(metric==Measure.REPS) ui.totalReps(value.amount) else ui.kg(value.amount)+" kg"
-    val ink=if(highlight) dataColors.plot else colors.onSurface
+    val amount=if(metric==Measure.REPS) ui.totalReps(value.amount) else ui.mass(value.amount)
+    val ink=colors.onSurface
     val stacked=narrowLayout
 
     @Composable fun Label(modifier:Modifier) {
         Column(modifier) {
             Text(label,style=fonts.labelLarge,color=ink)
-            if(record) Text(ui("Récord","Record"),style=fonts.labelMedium,color=dataColors.gain)
+            if(record) Text(ui("Récord","Record"),style=fonts.labelMedium,color=colors.onSurfaceVariant)
             if(stacked) {
                 val dateStyle=fonts.bodySmall.copy(color=colors.onSurfaceVariant)
                 FittedLabel(ui.date(value.session.day),dateStyle)
@@ -78,14 +78,15 @@ private fun Measure.explain(ui:Ui,assisted:Boolean)=when(this) {
     val recent=summary.latest
     val reps=summary.metric==Measure.REPS
     // Match the displayed precision when subtracting two estimates.
-    val delta=recent.amount.fmt().toDouble()-previous.amount.fmt().toDouble()
+    fun shown(n:Double)=n.displayWeight(ui.pounds && !reps).fmt().toDouble()
+    val delta=shown(recent.amount)-shown(previous.amount)
     val repDelta=if(recent.lift!=null && previous.lift!=null) recent.lift.reps-previous.lift.reps else 0.0
     val changes=listOfNotNull(
-        if(kotlin.math.abs(delta)<.05) null else (if(reps) ui.totalReps(delta,true) else ui.signed(delta)+" kg") to
+        if(kotlin.math.abs(delta)<.05) null else (if(reps) ui.totalReps(delta,true) else ui.copy(pounds=false).signed(delta)+" "+ui.unit) to
             dataColors.change(delta,colors.onSurfaceVariant,assisted && summary.metric==Measure.LOAD),
         if(kotlin.math.abs(repDelta)>=.05) ui.totalReps(repDelta,true) to
             dataColors.change(repDelta,colors.onSurfaceVariant) else null)
-    HorizontalDivider(Modifier.padding(vertical=8.dp),color=colors.outlineVariant)
+    Gap(10)
     if(changes.isEmpty()) Caption(ui("Sin cambios","No change"))
     else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Caption(ui("Cambio","Change"))
@@ -178,6 +179,5 @@ internal fun LazyListScope.exerciseReport(progress:ExerciseProgress?,ui:Ui) {
             SetLine(lift.historySet(ui,number,load),stacked)
         }
         Gap(10)
-        HorizontalDivider(color=colors.outlineVariant)
     }
 }

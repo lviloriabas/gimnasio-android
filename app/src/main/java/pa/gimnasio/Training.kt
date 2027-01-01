@@ -47,6 +47,8 @@ fun validReps(v: String) = v.toIntOrNull()?.takeIf { it in 1..999 }
     val limit: Double? = null, val maxSets: Int = 8
 ) {
     val assisted get() = name.contains("asistid",true)
+    fun nextLoad(value:Double)=java.math.BigDecimal.valueOf(value)
+        .add(java.math.BigDecimal.valueOf(if(assisted) -step else step)).toDouble()
     fun suggested(last: Entry?, index: Int, fromSheet: Boolean): Double? {
         if (fromSheet) {
             Regex("""(?i)(?:sube a|baja a|reduce a|prueba con|empieza con)\s+(\d+(?:[.,]\d+)?)\s*kg""")
@@ -55,7 +57,7 @@ fun validReps(v: String) = v.toIntOrNull()?.takeIf { it in 1..999 }
         val work = last?.work?.ifEmpty { last.sets } ?: return null
         val value = work.getOrNull(index)?.kg ?: work.lastOrNull()?.kg ?: return null
         val increase = !fromSheet && last.target>0 && value > 0 && work.size >= last.target && work.all { it.kg == value && it.reps >= high }
-        return (value + if(increase) (if(assisted) -step else step) else 0.0).coerceIn(0.0,limit ?: 2000.0)
+        return (if(increase) nextLoad(value) else value).coerceIn(0.0,limit ?: 2000.0)
     }
 }
 internal fun planTitle(day:String) = if(!day.startsWith("Día ")) day else day.substringAfter(" - ").substringBefore(" (")

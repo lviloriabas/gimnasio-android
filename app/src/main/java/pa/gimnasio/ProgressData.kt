@@ -71,7 +71,7 @@ internal data class MetricSummary(
 }
 
 internal fun Ui.signed(value:Double,reps:Boolean=false):String {
-    val n=if(reps) kotlin.math.abs(value).fmt().let { if(english) it else it.replace('.',',') }
+    val n=if(reps) kotlin.math.abs(value).fmt().let { number(it) }
         else kg(kotlin.math.abs(value))
     return when {
         value>=0.05 -> "+$n"

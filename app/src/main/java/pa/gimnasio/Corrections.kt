@@ -49,7 +49,7 @@ internal fun Entry.correctSet(slot:Int,kg:Double?,reps:Int?=null):Entry {
         // A change to reps must not round an imported load or turn a blank into a zero.
         slots[slot]=when {
             previous==null -> Lift(kg,reps,0L)
-            previous.kg.fmt()==kg.fmt() -> previous.copy(reps=reps.toDouble())
+            previous.kg==kg || previous.kg.fmt().toDouble()==kg -> previous.copy(reps=reps.toDouble())
             else -> previous.copy(kg=kg,reps=reps.toDouble(),missingKg=false)
         }
     }

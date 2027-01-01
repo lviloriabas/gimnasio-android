@@ -68,7 +68,7 @@ import androidx.compose.ui.unit.dp
     val names=remember(s.catalog) { s.catalog.keys.mapTo(hashSetOf(),::exerciseKey) }
     val duplicate=original==null && exerciseKey(title) in names
     val exercise=if(editable) Exercise(title,group,low.toIntOrNull() ?: 0,high.toIntOrNull() ?: 0,
-        validKg(step) ?: -1.0,rest.toIntOrNull() ?: -1,"",mapOf(group to 1.0)) else requireNotNull(original)
+        (if(original!=null && step==ui.kg(original.step)) original.step else inputWeight(step,ui.pounds)) ?: -1.0,rest.toIntOrNull() ?: -1,"",mapOf(group to 1.0)) else requireNotNull(original)
     val valid=!duplicate && (!editable || key.isNotEmpty() && exercise.validPersonal())
     Sheet(close) {
         Row(verticalAlignment=Alignment.CenterVertically) {
@@ -90,10 +90,10 @@ import androidx.compose.ui.unit.dp
             if(validReps(low)==null || validReps(high)==null || (validReps(low) ?: 0)>(validReps(high) ?: 0))
                 Caption(ui("Usa un rango de 1 a 999 repeticiones.","Use a range of 1 to 999 reps."))
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                NumberField(step,ui("Incremento (kg)","Step (kg)"),Modifier.weight(1f),true) {step=it}
+                NumberField(step,ui("Incremento","Step")+" ("+ui.unit+")",Modifier.weight(1f),true) {step=it}
                 if(s.local.timer) NumberField(rest,ui("Descanso (s)","Rest (s)"),Modifier.weight(1f)) {rest=it}
             }
-            if(validKg(step)==null) Caption(ui("De 0 a 2000 kg con un decimal.","From 0 to 2000 kg with one decimal."))
+            if(exercise.step<0) Caption(ui("Usa hasta un decimal. Máximo ","Use up to one decimal. Maximum ")+ui.mass(2000.0))
             if(exercise.rest !in 0..3600) Caption(ui("De 0 a 3600 segundos.","From 0 to 3600 seconds."))
         }
         NameField(note,ui("Nota fija","Pinned note"),180) {note=it}

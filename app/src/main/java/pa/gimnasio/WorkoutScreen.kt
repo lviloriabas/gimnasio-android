@@ -274,7 +274,6 @@ import kotlinx.coroutines.*
     val current=(index+1).coerceAtMost(ex.maxSets)
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         Text(ui("Serie ","Set ")+current+ui(" de "," of ")+maxOf(row.target,current),style=fonts.labelLarge,color=colors.primary)
-        VerticalDivider(Modifier.height(16.dp))
         Caption(ui("Objetivo ","Target ")+ex.low+"–"+ex.high+" reps",Modifier.weight(1f))
     }
     AnimatedVisibility(info) {
@@ -303,10 +302,27 @@ import kotlinx.coroutines.*
     }
     if(index>=ex.maxSets) { Caption(ui("Toca una serie para corregirla.","Tap a set to edit it."));return }
     key(index,row.sets.size) {
-        val reps=previous?.reps ?: reference?.reps ?: row.sets.lastOrNull()?.reps
-        NumberPad(suggestion?.fmt().orEmpty(),reps?.takeIf { it%1==0.0 }?.fmt().orEmpty(),ex.step,ex.limit,ex.assisted,
+        val manual=row.sets.lastOrNull()
+        val reps=previous?.reps ?: manual?.reps ?: reference?.reps
+        val base=last?.work?.firstOrNull()?.kg
+        val reason=when {
+            previous!=null -> null
+            manual!=null -> ui("Se repiten el peso y las repeticiones de la última serie que guardaste hoy.",
+                "Uses the weight and reps from the last set you saved today.")
+            remote -> ui("Se usa la carga indicada en la hoja o la última registrada para esta serie. Las repeticiones vienen de la sesión anterior.",
+                "Uses the sheet load or the last logged weight for this set. Reps come from the previous workout.")
+            base!=null && suggestion!=null && base!=suggestion && last.work.all { it.kg==base && it.reps>=ex.high } ->
+                ui("Alcanzaste ${ex.high} reps en todas las series. ","You reached ${ex.high} reps in every set. ")+
+                    ui.mass(base)+(if(ex.assisted) " − " else " + ")+ui.mass(ex.step)+" = "+ui.mass(ex.nextLoad(base))+
+                    ui(". Se respeta el límite del equipo. Las reps se toman de la misma serie anterior.",
+                        ". Equipment limits apply. Reps come from the same set last time.")
+            suggestion!=null -> ui("Se parte de la última sesión. El peso cambia un incremento cuando completas todas las series previstas con la misma carga y al menos ${ex.high} reps.",
+                "Uses your last workout. Weight changes by one step once every planned set reaches ${ex.high} reps with the same load.")
+            else -> null
+        }
+        NumberPad(suggestion,reps?.takeIf { it%1==0.0 }?.fmt().orEmpty(),ex.step,ex.limit,ex.assisted,
             if(edit==null) ui("Guardar serie","Save set") else ui("Corregir","Update"),
-            reference=reference,clock={ SetClock(started,row.sets.lastOrNull()?.at ?: 0L,if(timer) ex.rest else 0) }
+            reason=reason,reference=reference,clock={ SetClock(started,row.sets.lastOrNull()?.at ?: 0L,if(timer) ex.rest else 0) }
         ) { kg,n -> save(index,Lift(kg,n!!,now())) }
     }
     if(edit!=null) {

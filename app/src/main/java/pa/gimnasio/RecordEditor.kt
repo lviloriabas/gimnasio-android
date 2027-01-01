@@ -137,7 +137,7 @@ import java.time.YearMonth
                         }
                         val numbers=row.slotNumbers()
                         row.historySets(ui).forEachIndexed { index,set ->
-                            if(index>0) HorizontalDivider(color=colors.outlineVariant.copy(alpha=.45f))
+                            if(index>0) Gap(8)
                             Row(Modifier.fillMaxWidth().clickable(onClickLabel=ui("Editar serie","Edit set")) { open(i,numbers[index]) }
                                 .heightIn(min=50.dp),verticalAlignment=Alignment.CenterVertically) {
                                 Box(Modifier.weight(1f)) { SetLine(set,narrowLayout || row.sets[index].type=="C") }
@@ -195,9 +195,9 @@ import java.time.YearMonth
                     Icon(Icons.Rounded.Delete,ui("Quitar serie","Remove set"),tint=colors.error)
                 }
             }
-            NumberPad((prior ?: row.sets.last()).kg.fmt(),prior?.reps?.fmt().orEmpty(),
+            NumberPad((prior ?: row.sets.last()).kg,prior?.reps?.fmt().orEmpty(),
                 step=ex?.step ?: 0.1,assisted=ex?.assisted==true,submit=ui("Aplicar","Apply")) { kg,reps ->
-                if(prior!=null && prior.kg.fmt()==kg.fmt() && prior.reps==reps?.toDouble()) editIndex=-1
+                if(prior!=null && prior.kg==kg && prior.reps==reps?.toDouble()) editIndex=-1
                 else set(kg,reps)
             }
         }
@@ -218,13 +218,13 @@ import java.time.YearMonth
                 Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Heading(if(session!=null) sessionName(item.log?.plan,session.before,s.catalog,ui)
-                            else ui.kg(requireNotNull(item.weight).kg)+" kg")
+                            else ui.mass(requireNotNull(item.weight).kg))
                         Caption(ui.date(item.day))
                         if(session!=null) Caption(ui("Versión anterior","Previous version"))
                     }
                     TextButton({restoring=item.id;failure=""}) { Text(ui("Restaurar","Restore")) }
                 }
-                HorizontalDivider(color=colors.outlineVariant)
+                Gap(8)
             }
             item {
                 TextButton({empty=true}) { Text(ui("Vaciar papelera","Empty trash"),color=colors.error) }
@@ -235,7 +235,7 @@ import java.time.YearMonth
     if(record!=null) Sheet({restoring=null}) {
         Heading(if(record.weight!=null) ui("Restaurar pesaje","Restore weigh-in") else ui("Restaurar sesión","Restore workout"))
         val edit=record.session
-        if(edit==null) DataRow(ui.date(record.day),ui.kg(requireNotNull(record.weight).kg)+" kg")
+        if(edit==null) DataRow(ui.date(record.day),ui.mass(requireNotNull(record.weight).kg))
         else {
             Caption(ui.date(record.day))
             edit.before.forEachIndexed { i,row ->

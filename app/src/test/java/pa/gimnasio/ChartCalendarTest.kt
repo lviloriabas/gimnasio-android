@@ -9,6 +9,29 @@ import org.junit.Test
 class ChartCalendarTest {
     private val sunday=LocalDate.of(2027,1,3)
     private val monday=sunday.plusDays(1)
+    @Test fun barLabelsUseIncludedDatesEvenAcrossNewYear() {
+        assertEquals("28 dic" to "– 3 ene",Ui().weekLabel(sunday.minusDays(6),sunday))
+        assertEquals("4–10" to "ene",Ui().weekLabel(monday,monday.plusDays(6)))
+        assertEquals("4" to "Jan",Ui(true).weekLabel(monday,monday))
+    }
+    @Test fun displaySettingsDoNotChangeTheStoredWeight() {
+        val prefs=codec.decodeFromString<Local>("{}")
+        val kg=inputWeight("100",true)!!
+        assertEquals(45.359237,kg,1e-10)
+        assertEquals("45,4 kg",prefs.displayUi().mass(kg))
+        assertEquals("100.0 lb",prefs.copy(english=true).displayUi().mass(kg))
+        val custom=prefs.copy(decimalPoint=false,english=true,pounds=true)
+        val ui=codec.decodeFromString<Local>(codec.encodeToString(custom)).displayUi()
+        assertEquals("100,0 lb",ui.mass(kg))
+        assertEquals("45.4 kg",prefs.copy(pounds=false,decimalPoint=true).displayUi().mass(kg))
+        assertTrue(Lift(kg,10,0).canRepeat(kg))
+        assertEquals(inputWeight("2,5",true),inputWeight("2.5",true))
+        assertNull(inputWeight("1",true,true))
+        assertNull(inputWeight("1323",true,true))
+        assertNull(inputWeight("4410",true))
+        assertNull(inputWeight("2.22",false))
+        assertNull(inputWeight("12.",true))
+    }
     @Test fun startIsAlwaysOnOrBeforeTheGivenDay() {
         for(offset in -370L..370L) for(first in listOf(true,false)) {
             val date=sunday.plusDays(offset)
@@ -74,6 +97,7 @@ class ChartCalendarTest {
         for(i in 0..5) for(dark in listOf(false,true)) {
             val scheme=accentScheme(i,dark)
             val tones=dataPalette(scheme)
+            assertEquals(scheme.primary,tones.plot)
             for(color in listOf(tones.plot,tones.attention,tones.loss,tones.gain)) {
                 for(bg in listOf(scheme.surface,scheme.surfaceContainer)) {
                     val a=color.luminance()

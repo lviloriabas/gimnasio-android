@@ -145,16 +145,31 @@ internal class ExerciseSearch(names:Collection<String>,art:ArtLibrary?=null) {
     }
 }
 
-data class Ui(val english:Boolean=false, val monthFirst:Boolean=false, val sundayFirst:Boolean=false) {
+internal const val KG_PER_LB=0.45359237
+internal fun Local.displayUi()=Ui(english,monthFirst,sundayFirst,pounds ?: english,decimalPoint ?: english)
+internal fun Double.displayWeight(lb:Boolean)=if(lb) this/KG_PER_LB else this
+internal fun inputWeight(text:String,lb:Boolean,body:Boolean=false):Double? {
+    if(!Regex("""\d{1,4}([.,]\d)?""").matches(text)) return null
+    val value=decimal(text) ?: return null
+    return (if(lb) value.toBigDecimal().multiply(KG_PER_LB.toBigDecimal()).toDouble() else value).takeIf {
+        it in (if(body) 1.0 else 0.0)..(if(body) 600.0 else 2000.0)
+    }
+}
+
+data class Ui(val english:Boolean=false,val monthFirst:Boolean=false,val sundayFirst:Boolean=false,
+    val pounds:Boolean=false,val decimalPoint:Boolean=english) {
+    val unit get()=if(pounds) "lb" else "kg"
+    fun number(text:String)=if(decimalPoint) text.replace(',','.') else text.replace('.',',')
+    fun mass(value:Double)=kg(value)+" "+unit
     operator fun invoke(es:String,en:String) = if(english) en else es
     private val formatter = DateTimeFormatter.ofPattern(if(monthFirst) "MM/dd/yyyy" else "dd/MM/yyyy",Locale.ROOT)
     fun date(d:LocalDate) = formatter.format(d)
-    fun kg(value:Double) = value.kgText().let { if(english) it.replace(',','.') else it }
+    fun kg(value:Double) = number(value.displayWeight(pounds).kgText())
     fun sets(n:Int) = if(english) if(n==1) "1 set" else "$n sets" else seriesLabel(n)
     fun exercises(n:Int) = if(n==1) this("1 ejercicio","1 exercise") else this("$n ejercicios","$n exercises")
     fun name(key:String) = if(english) anatomyAndPlans[key] ?: key else key
-    fun load(s:Lift)=if(s.missingKg) this("Sin carga","Unweighted") else kg(s.kg)+" kg"
-    fun reps(s:Lift)=s.reps.fmt().let { if(english) it else it.replace('.',',') }+
+    fun load(s:Lift)=if(s.missingKg) this("Sin carga","Unweighted") else mass(s.kg)
+    fun reps(s:Lift)=s.reps.fmt().let { number(it) }+
         if(s.reps==1.0) " rep" else " reps"
     fun matches(key:String,query:String):Boolean {
         if(query.isBlank()) return true

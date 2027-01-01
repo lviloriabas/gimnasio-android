@@ -41,7 +41,7 @@ internal fun dataPalette(scheme:ColorScheme):DataColors {
         }
         return if(readable(scheme.surface) && readable(scheme.surfaceContainer)) mixed else base
     }
-    return DataColors(tone(0xFF15599F,0xFF91C7FF),tone(0xFF00643F,0xFF6FE0AB),
+    return DataColors(scheme.primary,tone(0xFF00643F,0xFF6FE0AB),
         tone(0xFFAD283B,0xFFFF9BA2),tone(0xFF854800,0xFFFFCA68))
 }
 internal val dataColors:DataColors
@@ -56,6 +56,13 @@ internal fun Ui.namedDate(day:LocalDate)=
     day.dayOfWeek.getDisplayName(TextStyle.FULL,locale).replaceFirstChar { it.uppercaseChar() }+", "+date(day)
 internal fun Ui.weekSpan()=if(sundayFirst) this("De domingo a sábado","Sunday to Saturday")
     else this("De lunes a domingo","Monday to Sunday")
+
+internal fun Ui.weekLabel(from:LocalDate,to:LocalDate):Pair<String,String> {
+    if(from.month!=to.month || from.year!=to.year) return shortDate(from) to ("– "+shortDate(to))
+    val days=if(from==to) from.dayOfMonth.toString() else "${from.dayOfMonth}–${to.dayOfMonth}"
+    val month=from.month.getDisplayName(TextStyle.SHORT,locale).trimEnd('.')
+    return days to month
+}
 
 internal fun Ui.shortDate(day:LocalDate,year:Boolean=false):String {
     val month=day.month.getDisplayName(TextStyle.SHORT,locale).trimEnd('.')
@@ -98,7 +105,6 @@ internal enum class ChartPeriod {
         Heading(title,Modifier.weight(1f))
         Box {
             TextButton({ menu=true },contentPadding=PaddingValues(horizontal=5.dp),
-                colors=ButtonDefaults.textButtonColors(contentColor=dataColors.plot),
                 modifier=Modifier.semantics { contentDescription=ui("Período de la gráfica","Chart period") }) {
                 Text(period.label(ui))
                 Icon(Icons.Rounded.ExpandMore,null,Modifier.size(19.dp))

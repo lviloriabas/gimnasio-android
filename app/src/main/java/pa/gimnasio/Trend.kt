@@ -70,7 +70,7 @@ internal class TimeSeries(all:List<Sample>,period:ChartPeriod) {
     val ink=dataColors.plot
     val guide=colors.outlineVariant
     val surface=colors.surfaceContainer
-    fun format(n:Double)=if(reps) ui.totalReps(n) else ui.kg(n)+" kg"
+    fun format(n:Double)=if(reps) ui.totalReps(n) else ui.mass(n)
     val value=format(focus.amount)
     val sameDay=data.getOrNull(selected-1)?.day==focus.day || data.getOrNull(selected+1)?.day==focus.day
     val stamp=ui.date(focus.day)+if(sameDay && focus.start!=null) "  "+clock(focus.start) else ""
@@ -105,7 +105,7 @@ internal class TimeSeries(all:List<Sample>,period:ChartPeriod) {
             Row(Modifier.fillMaxWidth()) {
                 Column(Modifier.height(160.dp).widthIn(max=62.dp),horizontalAlignment=Alignment.End,
                     verticalArrangement=if(high==low) Arrangement.Center else Arrangement.SpaceBetween) {
-                    fun axis(n:Double)=n.fmt().let { if(ui.english) it else it.replace('.',',') }
+                    fun axis(n:Double)=(if(reps) n else n.displayWeight(ui.pounds)).fmt().let { ui.number(it) }
                     FittedLabel(axis(high),scale)
                     if(high!=low) {
                         val mid=(low+high)/2
@@ -135,9 +135,9 @@ internal class TimeSeries(all:List<Sample>,period:ChartPeriod) {
                         fun position(i:Int)=Offset(series.xs[i]*size.width,
                             size.height*(if(high==low) .5f else ((high-data[i].amount)/(high-low)).toFloat()))
                         val dash=PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(),4.dp.toPx()))
-                        for(i in 0..4) {
-                            val y=size.height*i/4
-                            drawLine(guide.copy(alpha=if(i%2==0) .9f else .4f),Offset(0f,y),Offset(size.width,y),
+                        for(i in 0..2) {
+                            val y=size.height*i/2
+                            drawLine(guide.copy(alpha=.55f),Offset(0f,y),Offset(size.width,y),
                                 1.dp.toPx(),pathEffect=dash)
                         }
                         val path=Path().apply {

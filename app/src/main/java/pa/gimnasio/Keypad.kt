@@ -70,7 +70,7 @@ fun digit(value:String,key:String,replace:Boolean,integer:Boolean):String {
 // A previous set can fill both fields only when the keypad accepts it unchanged.
 internal fun Lift.canRepeat(limit:Double?):Boolean =
     type!="C" && !missingKg && kg.isFinite() && kg in 0.0..2000.0 &&
-        (limit==null || kg<=limit) && kg.fmt().toDouble()==kg &&
+        (limit==null || kg<=limit) && (kg.fmt().toDouble()==kg || inputWeight(kg.displayWeight(true).fmt(),true)==kg) &&
         reps in 1.0..999.0 && reps%1==0.0
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -92,40 +92,54 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
 }
 
 @Composable fun NumberPad(
-    initialKg:String,initialReps:String?=null,step:Double=0.1,limit:Double?=null,assisted:Boolean=false,
-    submit:String,reference:Lift?=null,clock:(@Composable ()->Unit)?=null,
+    initialKg:Double?,initialReps:String?=null,step:Double=0.1,limit:Double?=null,assisted:Boolean=false,
+    submit:String,reason:String?=null,reference:Lift?=null,clock:(@Composable ()->Unit)?=null,
     save:(Double,Int?)->Unit
 ) {
     val ui=LocalUi.current
     val body=initialReps==null
-    var kg by rememberSaveable { mutableStateOf(initialKg) }
+    var lb by rememberSaveable { mutableStateOf(ui.pounds) }
+    val units=ui.copy(pounds=lb)
+    // Keep the original kg through unit toggles and reps-only edits.
+    var exact by rememberSaveable { mutableStateOf(initialKg) }
+    var kg by rememberSaveable { mutableStateOf(initialKg?.displayWeight(lb)?.fmt().orEmpty()) }
     var reps by rememberSaveable { mutableStateOf(initialReps.orEmpty()) }
     var editingKg by rememberSaveable { mutableStateOf(body || kg.isEmpty()) }
     var replace by rememberSaveable { mutableStateOf(true) }
     var copied by remember(reference) { mutableStateOf(false) }
-    val weight=validKg(kg,body)
+    val weight=(exact ?: inputWeight(kg,lb,body))?.takeIf {
+        it in (if(body) 1.0 else 0.0)..(if(body) 600.0 else 2000.0)
+    }
     val count=validReps(reps)
     val current=if(editingKg) kg else reps
     val short=LocalWindowInfo.current.containerSize.height < with(LocalDensity.current) { 730.dp.toPx() }
     val height=if(short) 50.dp else 60.dp
     val message=when {
-        kg.isNotBlank() && !kg.endsWith(".") && weight==null -> if(body) ui("Usa entre 1 y 600 kg","Enter 1 to 600 kg") else ui("Usa entre 0 y 2000 kg","Enter 0 to 2000 kg")
-        weight!=null && limit!=null && weight>limit -> ui("Máximo del equipo  ","Equipment limit  ")+ui.kg(limit)+" kg"
+        kg.isNotBlank() && !kg.endsWith(".") && weight==null -> units.mass(if(body) 1.0 else 0.0)+" – "+units.mass(if(body) 600.0 else 2000.0)
+        weight!=null && limit!=null && weight>limit -> ui("Máximo del equipo  ","Equipment limit  ")+units.mass(limit)
         !body && reps.isNotEmpty() && count==null -> ui("Mínimo una repetición","Enter at least one rep")
         else -> null
     }
     fun press(key:String) {
         copied=false
-        val value=when(key) {
-            "+","-" -> {
-                val jump=if(editingKg) step.takeIf { it>0 } ?: 1.0 else 1.0
-                val n=(decimal(current)?:0.0)+(if(key=="+") jump else -jump)
-                n.coerceIn(0.0,if(editingKg) 2000.0 else 999.0).fmt()
-            }
-            else -> digit(current,key,replace,!editingKg)
+        if(key=="+" || key=="-") {
+            val sign=if(key=="+") 1 else -1
+            if(editingKg) {
+                val jump=step.takeIf { it>0 } ?: 1.0
+                val start=exact ?: (decimal(kg) ?: 0.0)*(if(lb) KG_PER_LB else 1.0)
+                val next=java.math.BigDecimal.valueOf(start).add(java.math.BigDecimal.valueOf(sign*jump))
+                    .toDouble().coerceIn(0.0,if(body) 600.0 else 2000.0)
+                exact=next
+                kg=next.displayWeight(lb).fmt()
+            } else reps=((reps.toIntOrNull() ?: 0)+sign).coerceIn(0,999).toString()
+        } else {
+            val value=digit(current,key,replace,!editingKg)
+            if(editingKg) {
+                if(replace || kg!=value) exact=null
+                kg=value
+            } else reps=value
         }
         replace=false
-        if(editingKg) kg=value else reps=value
     }
     @Composable fun Readout(value:String,label:String,isKg:Boolean,modifier:Modifier) {
         val active=isKg==editingKg
@@ -135,8 +149,8 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
             selected=active
         }.clickable { editingKg=isKg;replace=true }.padding(horizontal=6.dp,vertical=6.dp),
             horizontalAlignment=Alignment.CenterHorizontally) {
-            val typed=if(ui.english) value else value.replace('.',',')
-            val padded=if(isKg && value.isNotEmpty()) decimal(value)?.let(ui::kg) ?: typed else typed.ifEmpty { "—" }
+            val typed=ui.number(value)
+            val padded=if(isKg && value.isNotEmpty()) decimal(value)?.let { ui.number(it.kgText()) } ?: typed else typed.ifEmpty { "—" }
             val displayed=androidx.compose.ui.text.buildAnnotatedString {
                 append(padded)
                 if(isKg && active && !replace && typed.length<padded.length) {
@@ -161,7 +175,8 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
                 if(reference!=null) {
                     val valid=remember(reference,limit) { reference.canRepeat(limit) }
                     PreviousValue(reference,valid,copied) {
-                        kg=reference.kg.fmt()
+                        exact=reference.kg
+                        kg=reference.kg.displayWeight(lb).fmt()
                         reps=reference.reps.toInt().toString()
                         editingKg=false
                         replace=true
@@ -174,7 +189,38 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
         if(compact && reference!=null) Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd) { clock() }
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Readout(kg,if(assisted) ui("Asistencia (kg)","Assistance (kg)") else ui("Kilogramos","Kilograms"),true,Modifier.weight(1f))
+        Box(Modifier.weight(1f)) {
+            Choices(listOf("kg","lb"),if(lb) 1 else 0) { i ->
+                val next=i==1
+                if(kg.isEmpty() || weight!=null) {
+                    exact=weight
+                    kg=weight?.displayWeight(next)?.fmt().orEmpty()
+                    lb=next
+                    replace=true
+                } else {
+                    lb=next
+                }
+                editingKg=true
+            }
+        }
+        if(reason!=null) {
+            var why by remember { mutableStateOf(false) }
+            TextButton({why=true}) { Text(ui("Cómo se calcula","How it works")) }
+            if(why) Sheet({why=false}) {
+                Heading(ui("Valores sugeridos","Suggested values"))
+                Text(reason)
+                Caption(ui("Conversión","Conversion")+"   1 lb = "+ui.number("0.45359237")+" kg")
+            }
+        }
+    }
+    if(reason!=null) {
+        val changed=listOfNotNull(
+            initialKg?.takeIf { it.displayWeight(lb).fmt()!=kg }?.let { units.mass(it) },
+            initialReps?.takeIf { it.isNotEmpty() && it!=reps }?.let { "$it reps" })
+        if(changed.isNotEmpty()) Caption(ui("Sugerido  ","Suggested  ")+changed.joinToString("   "))
+    }
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Readout(kg,if(assisted) ui("Ayuda","Assistance")+" ("+units.unit+")" else units.unit,true,Modifier.weight(1f))
         if(!body) {
             Spacer(Modifier.width(12.dp))
             Readout(reps,ui("Repeticiones","Reps"),false,Modifier.weight(1f))
@@ -188,7 +234,7 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
             }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-            if(editingKg) Key(ui(",","."),Modifier.weight(1f).height(height)) { press(",") }
+            if(editingKg) Key(ui.number("."),Modifier.weight(1f).height(height)) { press(",") }
             Key("0",Modifier.weight(if(editingKg) 1f else 2f).height(height)) { press("0") }
             val next=!body && editingKg && count==null
             Button({

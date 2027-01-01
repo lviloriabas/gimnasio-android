@@ -17,7 +17,7 @@ Esta comparación cualitativa de aplicaciones populares usa documentación y cap
 ### Interacción
 
 1. Tocar el ejercicio muestra su detalle antes de empezar o el registro durante la sesión.
-2. Si los datos coinciden, basta tocar **Guardar serie**. La primera cifra escrita reemplaza la sugerencia. Tocar el otro dato cambia el foco. El indicador de foco combina subrayado y color.
+2. Si los datos coinciden, basta tocar **Guardar serie**. La primera cifra escrita reemplaza la sugerencia. Tocar el otro dato cambia el foco. El fondo destaca el dato activo. Tocar la unidad debajo del peso alterna entre kg y lb.
 3. Los botones de suma y resta usan el salto del ejercicio para kg y una unidad para repeticiones. El separador decimal se reserva para kg. En ejercicios asistidos la carga se identifica como asistencia.
 4. Tocar una serie previa permite corregirla conservando la hora. El cronómetro de sesión permanece activo si se deshabilita el descanso.
 5. Finalizar confirma las series reales. El entrenamiento incompleto se conserva al salir. El pie de sesión permite volver al listado y terminar sin pasar por todos los ejercicios.
@@ -69,7 +69,7 @@ Los ejercicios mantienen su nombre original en ambos idiomas. Los grupos muscula
 
 ## Criterios para las pantallas
 
-La [investigación de Google sobre Material 3 Expressive](https://design.google/library/expressive-material-design-google-research) estudia cómo el contraste, la posición y la forma ayudan a encontrar una acción. En un registro repetitivo, el botón de guardar ocupa el extremo inferior derecho del teclado. El dato activo cambia de superficie y se subraya. Las acciones de corregir y eliminar aparecen al seleccionar una serie guardada.
+La [investigación de Google sobre Material 3 Expressive](https://design.google/library/expressive-material-design-google-research) estudia cómo el contraste, la posición y la forma ayudan a encontrar una acción. En un registro repetitivo, el botón de guardar ocupa el extremo inferior derecho del teclado. Las acciones de corregir y eliminar aparecen al seleccionar una serie guardada.
 
 | Referencia | Qué resulta útil | Aplicación |
 | --- | --- | --- |

@@ -181,14 +181,9 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
                 Modifier.clip(RoundedCornerShape(16.dp)).clickable(
                     role=Role.Button,onClickLabel=ui("Cambiar a $target","Switch to $target"),onClick=::switchUnit)
             } else Modifier
-            Column(switch.widthIn(min=76.dp).heightIn(min=48.dp).padding(horizontal=6.dp),
-                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                    Text(label,Modifier.weight(1f,fill=false),style=fonts.labelLarge,color=tint,textAlign=TextAlign.Center)
-                    if(isKg) Icon(Icons.Rounded.SwapHoriz,null,Modifier.size(18.dp),tint=tint)
-                }
-                Gap(4)
-                Box(Modifier.width(38.dp).height(3.dp).background(if(active) tint else Color.Transparent,CircleShape))
+            Box(switch.widthIn(min=76.dp).heightIn(min=48.dp).padding(horizontal=6.dp),
+                contentAlignment=Alignment.Center) {
+                Text(label,style=fonts.labelLarge,color=tint,textAlign=TextAlign.Center)
             }
         }
     }

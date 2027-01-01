@@ -240,9 +240,6 @@ import kotlinx.coroutines.*
                 }
                 RuleButton(ex,db,s.local.rules[ex.name],context)
                 MovementAndMuscles(ex)
-                Heading(ui.name(ex.group))
-                val other=ex.muscles.filterKeys { it!=ex.group }.keys
-                if(other.isNotEmpty()) Caption(ui("También trabaja ","Also works ")+other.joinToString(", ") { ui.name(it) }.lowercase())
                 if(last!=null) {
                     Heading(ui.date(last.day))
                     PreviousSets(last)
@@ -318,7 +315,6 @@ import kotlinx.coroutines.*
     AnimatedVisibility(info) {
         Column {
             MovementAndMuscles(ex)
-            Heading(ui.name(ex.group))
             if(last!=null) { Heading(ui.date(last.day));PreviousSets(last) }
         }
     }

@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
@@ -139,10 +140,11 @@ private data class Region(val key:String,val path:Path)
             if(selected==null && week!=precedingWeek) {
                 precedingWeek=week
                 item(key="week-$week") {
-                    Gap(20)
-                    Text(ui("Semana del ","Week of ")+ui.interval(week,week.plusDays(6)),
-                        Modifier.semantics { heading() },style=fonts.labelLarge,
-                        color=colors.onSurfaceVariant,fontWeight=FontWeight.Bold)
+                    Gap(28)
+                    Text(ui.historyWeek(week),
+                        Modifier.fillMaxWidth().semantics { heading() },
+                        style=fonts.titleLarge.copy(lineBreak=LineBreak.Heading),
+                        textAlign=TextAlign.Center,color=colors.primary,fontWeight=FontWeight.Bold)
                     if(matches==null) {
                         val rows=weeklyRows[week].orEmpty()
                         val totals=remember(rows,s.catalog) { equivalentSets(rows,s.catalog) }
@@ -151,8 +153,9 @@ private data class Region(val key:String,val path:Path)
                 }
             }
             if(selected==null) item(key=day.toString()) {
-                Gap(12)
-                Heading(ui.namedDate(day))
+                Gap(16)
+                Text(ui.namedDate(day),Modifier.semantics { heading() },
+                    style=fonts.labelLarge,color=colors.onSurfaceVariant)
                 Gap(8)
             }
             items(list,key={if(selected==null) it.start else "date-${it.start}"}) { session ->

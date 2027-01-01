@@ -21,8 +21,24 @@ internal fun State.saveExercise(ex:Exercise,note:String,create:Boolean):State {
     val custom=key !in book.catalog
     if(create) require(catalog.keys.none { exerciseKey(it)==exerciseKey(key) })
     else require(key in catalog)
-    if(custom) require(ex.validPersonal()) else require(ex==book.catalog[key])
+    val profiles=local.muscleProfiles
+    val updated=if(custom) {
+        require(ex.validPersonal())
+        profiles
+    } else {
+        val base=book.reviewedCatalog.getValue(key)
+        require(ex==base.withProfile(ex.profile))
+        when {
+            ex==base -> profiles-key
+            ex==catalog[key] -> profiles
+            else -> {
+                require(ex.profile.valid())
+                profiles+(key to ex.profile)
+            }
+        }
+    }
     return copy(local=local.withExerciseNote(key,note).copy(
+        muscleProfiles=updated,
         customExercises=if(custom) local.customExercises+(key to ex) else local.customExercises))
 }
 

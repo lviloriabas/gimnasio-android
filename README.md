@@ -4,7 +4,7 @@ Registra tus entrenamientos y consulta tu progreso sin conexión ni cuenta. Comp
 
 | Elige tu rutina | Registra una serie | Consulta el historial | Revisa el progreso |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/capturas/entrenar.png" width="240" alt="Rutina Torso A con ejercicios, series y repeticiones"> | <img src="docs/capturas/serie.png" width="240" alt="Elevaciones laterales con 8 kg y 12 repeticiones"> | <img src="docs/capturas/historial.png" width="240" alt="Historial semanal con el mapa muscular y las series equivalentes por grupo"> | <img src="docs/capturas/progreso.png" width="240" alt="Mapa muscular con tres series de deltoides laterales"> |
+| <img src="docs/capturas/entrenar.png" width="240" alt="Rutina Torso A con ejercicios, series y repeticiones"> | <img src="docs/capturas/serie.png" width="240" alt="Elevaciones laterales con 8 kg y 12 repeticiones"> | <img src="docs/capturas/historial.png" width="240" alt="Historial con fechas semanales, mapa muscular y series equivalentes en dos columnas"> | <img src="docs/capturas/progreso.png" width="240" alt="Mapa muscular con tres series de deltoides laterales"> |
 
 ## Tu primera sesión
 
@@ -12,7 +12,9 @@ Registra tus entrenamientos y consulta tu progreso sin conexión ni cuenta. Comp
 2. Abre un ejercicio, introduce el peso y las repeticiones y pulsa **Guardar serie**. Toca **kg** o **lb** para cambiar de unidad.
 3. Pulsa **Finalizar** y confirma con **Guardar**. Solo se guardan los ejercicios que tengan series registradas.
 
-En **Historial** puedes corregir sesiones y consultar el mapa semanal. Cuantas m�s series equivalentes acumula un m�sculo, m�s intenso es su color. Se incluyen los aportes parciales y se excluyen los calentamientos. En **Progreso** puedes comparar ejercicios y ver qué músculos trabajaste cada semana. En **Peso** puedes registrar tu peso corporal.
+En **Historial** puedes corregir sesiones y ver los músculos trabajados cada semana. El color se intensifica al acumular series equivalentes. En **Progreso** puedes comparar ejercicios y en **Peso** registrar tu peso corporal.
+
+Para ajustar los [grupos musculares](docs/grupos-musculares.md), toca el nombre de la rutina y abre **Catálogo de ejercicios**. Cada grupo adicional puede recibir una serie completa o media serie. El cambio se aplica también al historial.
 
 ## Actualizaciones
 

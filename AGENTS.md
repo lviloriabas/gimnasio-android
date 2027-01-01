@@ -1,5 +1,9 @@
 # Gym Tracker
 
+## Redacción de la interfaz
+
+- Evita los resúmenes que encadenan etiquetas y cifras con comas, como «Últimos 3, 72 kg». Si una tabla o gráfica ya muestra la información, no la repitas debajo. Cuando haga falta explicar una comparación, usa una frase breve y natural que identifique las medidas, sus unidades y los períodos comparados.
+
 ## Cierre de cambios y releases
 
 - Por defecto, haz solo commit y push. No preguntes si se desea una release. Despliega una release únicamente cuando el usuario la solicite explícitamente para el lote actual.

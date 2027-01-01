@@ -106,13 +106,11 @@ val edge=Modifier.padding(horizontal=20.dp)
     val ordered=remember(choices,ui,alpha) { ui.ordered(choices,alpha) { it.name } }
     val artIndex=exerciseLibrary()
     val index=remember(choices,artIndex) {
-        lazy { ExerciseSearch(choices.flatMap { listOf(it.name,it.group) },artIndex) }
+        lazy { ExerciseSearch(choices.flatMap { listOf(it.name,it.group)+it.muscles.keys },artIndex) }
     }
-    val results=remember(ordered,q,index) {
-        if(q.isBlank()) ordered else {
-            val keys=index.value.matches(q)
-            ordered.filter { it.name in keys || it.group in keys }
-        }
+    val keys=remember(q,index) { if(q.isBlank()) null else index.value.matches(q) }
+    val results=remember(ordered,keys) {
+        if(keys==null) ordered else ordered.filter { it.matchesCatalog(keys) }
     }
     val list=rememberLazyListState()
     LaunchedEffect(q) { list.scrollToItem(0) }
@@ -139,7 +137,9 @@ val edge=Modifier.padding(horizontal=20.dp)
                         ExerciseThumbnail(ex.name,editable=!editingArt)
                         Column(Modifier.weight(1f)) {
                             Text(ex.name,style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
-                            if(ex.name!=ex.group) Caption(ui.name(ex.group))
+                            val others=if(keys==null) emptyList() else ex.muscles.keys.filter { it!=ex.group && it in keys }
+                            if(others.isNotEmpty()) Caption((listOf(ex.group)+others).joinToString(", ") { ui.name(it) })
+                            else if(ex.name!=ex.group) Caption(ui.name(ex.group))
                         }
                         if(editingArt) Icon(Icons.Rounded.Edit,ui("Editar ejercicio","Edit exercise"),Modifier.size(19.dp),tint=colors.primary)
                     }

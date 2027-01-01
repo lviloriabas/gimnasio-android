@@ -54,6 +54,7 @@ fun Archive.checked():Archive {
         require(w.rows.all { it.name in combined.catalog && it.sets.size<=8 && it.target in 1..8 && it.sets.all { lift->lift.kg in 0.0..2000.0 && lift.reps in 1.0..999.0 && lift.reps%1==0.0 } })
     }
     preferences?.let { p ->
+        require(p.muscleProfiles.all { (name,profile) -> name.isNotBlank() && profile.valid() })
         require(p.rules.all { (key,rule) -> key.isNotBlank() && rule.valid() })
         require(p.goals.all { (key,values) -> key.isNotBlank() && values.all { (m,v) -> m.validGoal(v) } })
         require(p.trainingOrders.all { (key,order) ->
@@ -79,7 +80,7 @@ fun Archive.checked():Archive {
 
 fun Archive.restored(previous:Local=Local(),connected:Boolean=false):State {
     checked()
-    val prefs=preferences ?: previous.copy(trash=emptyList(),rules=emptyMap(),goals=emptyMap(),trainingOrders=emptyMap(),customExercises=emptyMap(),exerciseNotes=emptyMap(),personalRows=emptyList())
+    val prefs=preferences ?: previous.copy(trash=emptyList(),rules=emptyMap(),goals=emptyMap(),trainingOrders=emptyMap(),customExercises=emptyMap(),exerciseNotes=emptyMap(),personalRows=emptyList(),muscleProfiles=emptyMap())
     return State(book,prefs.copy(
         pending=pending,draft=draft,frequency=frequency?.takeIf { it in 1..DAILY } ?: previous.frequency,
         email=if(connected) previous.email else "",drive=connected && previous.drive,

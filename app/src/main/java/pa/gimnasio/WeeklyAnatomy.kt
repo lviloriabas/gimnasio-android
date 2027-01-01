@@ -8,6 +8,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 internal fun equivalentSets(rows:List<Entry>,catalog:Map<String,Exercise>):Map<String,Double> {
@@ -29,25 +31,35 @@ internal fun weeklyAlpha(sets:Double)=(.26+.74*sets/(sets+6)).toFloat()
     val ui=LocalUi.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     val groups=totals.entries.toList()
-    Gap(6)
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Anatomy(totals,Modifier.fillMaxWidth(.43f).aspectRatio(1f).align(Alignment.Top),volumeScale=true)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(ui("Series equivalentes","Equivalent sets"),style=fonts.labelLarge,color=colors.onSurfaceVariant)
-            (if(expanded) groups else groups.take(3)).forEach { MuscleTotal(it.key,it.value) }
-            if(groups.size>3) TextButton({expanded=!expanded},contentPadding=PaddingValues(horizontal=0.dp)) {
+    Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
+        Gap(8)
+        Anatomy(totals,Modifier.fillMaxWidth().height(184.dp),volumeScale=true)
+        Gap(6)
+        Text(ui("Series equivalentes","Equivalent sets"),style=fonts.titleSmall)
+        Gap(6)
+        BoxWithConstraints(Modifier.widthIn(max=if(groups.size==1) 240.dp else 540.dp).fillMaxWidth()) {
+            val columns=if(maxWidth.value/LocalDensity.current.fontScale>=310 && groups.size>1) 2 else 1
+            Column {
+                for(pair in (if(expanded) groups else groups.take(4)).chunked(columns)) {
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(24.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        for((name,count) in pair) MuscleTotal(name,count,Modifier.weight(1f))
+                        if(pair.size<columns) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        if(groups.size>4) {
+            TextButton({expanded=!expanded}) {
                 Text(if(expanded) ui("Ver menos","Show less") else ui("Ver los ${groups.size} grupos","All ${groups.size} groups"))
             }
         }
     }
-    Gap(6)
-    HorizontalDivider()
 }
 
-@Composable private fun MuscleTotal(name:String,count:Double) {
+@Composable private fun MuscleTotal(name:String,count:Double,modifier:Modifier) {
     val ui=LocalUi.current
-    Row(Modifier.fillMaxWidth().padding(vertical=3.dp),verticalAlignment=Alignment.CenterVertically) {
+    Row(modifier.semantics(mergeDescendants=true) {}.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
         Spacer(Modifier.size(10.dp).background(colors.primary.copy(alpha=weeklyAlpha(count)),CircleShape))
         Spacer(Modifier.width(6.dp))
         Text(ui.name(name),Modifier.weight(1f),style=fonts.bodyMedium)

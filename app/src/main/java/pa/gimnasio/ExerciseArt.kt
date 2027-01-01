@@ -170,6 +170,9 @@ private val LocalArt=compositionLocalOf<ArtState?> { null }
     if(art!=null && drawing==null) {
         TextButton({picking=true}) { Text(ui("Elegir dibujo","Choose illustration")) }
     }
+    Heading(ui.name(ex.group))
+    val other=ex.muscles.keys.filter { it!=ex.group }
+    if(other.isNotEmpty()) Caption(ui("También trabaja ","Also works ")+other.joinToString(", ") { ui.name(it).lowercase() })
     if(picking) IllustrationPicker(ex.name) { picking=false }
 }
 

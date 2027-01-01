@@ -9,6 +9,12 @@ import org.junit.Test
 class ChartCalendarTest {
     private val sunday=LocalDate.of(2027,1,3)
     private val monday=sunday.plusDays(1)
+    @Test fun historyWeekKeepsBothDatesTogetherAcrossNewYear() {
+        val start=sunday.minusDays(6)
+        assertEquals("Semana del 28\u00a0dic.\u00a02026 al\u00a03\u00a0ene.\u00a02027",Ui().historyWeek(start))
+        assertEquals("Semana del 4 al 10 ene. 2027",Ui().historyWeek(monday).replace('\u00a0',' '))
+        assertEquals("Week of Dec 28 2026 to Jan 3 2027",Ui(true,true).historyWeek(start).replace('\u00a0',' '))
+    }
     @Test fun barLabelsUseIncludedDatesEvenAcrossNewYear() {
         assertEquals("28 dic." to "– 3 ene.",Ui().weekLabel(sunday.minusDays(6),sunday))
         assertEquals("4–10" to "ene.",Ui().weekLabel(monday,monday.plusDays(6)))

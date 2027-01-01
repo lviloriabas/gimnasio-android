@@ -39,12 +39,20 @@ import java.util.concurrent.TimeUnit
     val rules:Map<String,ProgressRule> = emptyMap(),
     val goals:Map<String,Map<Measure,Double>> = emptyMap(),
     val trainingOrders:Map<String,List<String>> = emptyMap(),
-    val restAlerts:Boolean=false, val restVibrate:Boolean=true
+    val restAlerts:Boolean=false, val restVibrate:Boolean=true,
+    val muscleProfiles:Map<String,MuscleProfile> = emptyMap()
 )
 data class State(val book:Book,val local:Local,val logs:Map<Long,SessionLog> = emptyMap(),
     val weightReview:WeightReview?=null) {
     val history by lazy { visibleHistory() }
-    val catalog by lazy { if(local.customExercises.isEmpty()) book.catalog else book.catalog+local.customExercises }
+    val catalog by lazy {
+        val base=book.reviewedCatalog
+        if(local.customExercises.isEmpty() && local.muscleProfiles.isEmpty()) base
+        else base.toMutableMap().apply {
+            for((name,profile) in local.muscleProfiles) base[name]?.let { put(name,it.withProfile(profile)) }
+            putAll(local.customExercises)
+        }
+    }
     val weights by lazy { book.weights.withWeightChanges(local.pending) }
     val visible by lazy { book.copy(history=history,weights=weights,catalog=catalog) }
 }

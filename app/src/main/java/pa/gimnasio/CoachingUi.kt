@@ -179,16 +179,21 @@ internal fun List<Best>.recordSummary(ui:Ui)=groupBy { it.name }.entries.joinToS
         return
     }
     val (n,a,b)=stats
-    fun amount(value:Double)=if(reps) ui.number(value.fmt())+" reps" else ui.mass(value)
+    fun amount(value:Double)=(if(reps) ui.totalReps(value) else ui.mass(value)).replace(' ','\u00a0')
+    val first=amount(a)
+    val last=amount(b)
+    val stable=first==last
     val delta=b-a
     val label=when {
-        amount(a)==amount(b) -> ui("Estable","Stable")
+        stable -> ui("Estable","Stable")
         delta>0 -> ui("En aumento","Rising")
         else -> ui("En descenso","Falling")
     }
-    val percent=stats.percent?.let { if(amount(a)==amount(b)) "" else "  "+(if(it>0) "+" else "")+ui.number(it.fmt())+" %" }.orEmpty()
-    Text(label+percent,style=fonts.titleMedium,color=if(lower==null || amount(a)==amount(b)) colors.onSurface
+    val percent=stats.percent?.takeUnless { stable }?.let { "  "+(if(it>0) "+" else "")+ui.number(it.fmt())+" %" }.orEmpty()
+    Text(label+percent,style=fonts.titleMedium,color=if(lower==null || stable) colors.onSurface
         else dataColors.change(delta,colors.onSurfaceVariant,lower))
-    Caption(ui("Media de los primeros $n días con datos, ","First $n recorded days, ")+amount(a)+
-        ui(". Últimos $n, ",". Last $n, ")+amount(b)+".")
+    Caption(if(stable) ui("El promedio fue de $first tanto en los primeros $n\u00a0días con datos como en los últimos\u00a0$n.",
+        "You averaged $first over both the first and last\u00a0$n recorded days.")
+        else ui("El promedio fue de $first en los primeros $n\u00a0días con datos y de $last en los últimos\u00a0$n.",
+            "You averaged $first over the first\u00a0$n recorded days and $last over the last\u00a0$n."))
 }

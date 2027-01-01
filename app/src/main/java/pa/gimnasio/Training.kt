@@ -117,6 +117,8 @@ internal fun planTitle(day:String) = if(!day.startsWith("Día ")) day else day.s
     val sessionTitles:Map<Long,String> = emptyMap(),
     val sessionPlans:Map<Long,Plan> = emptyMap()
 ) {
+    internal val reviewedCatalog by lazy { catalog.mapValues { it.value.reviewed() } }
+
     fun nextPlan():Plan {
         val days = plans.filter { it.routine==routine }.ifEmpty { plans }
         val last = history.lastOrNull()?.day ?: return days.first()

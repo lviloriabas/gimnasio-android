@@ -18,6 +18,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -168,6 +170,7 @@ import kotlinx.coroutines.*
                         Caption(ui.name(ex.group))
                         if(s.local.timer) Caption(ui("Descanso ","Rest ")+elapsed(ex.rest.toLong()))
                     } else LoggedSets(r)
+                    s.local.exerciseNotes[r.name]?.let { NotePreview(it) }
                 }
                 if(!compact) Column(Modifier.padding(start=8.dp),horizontalAlignment=Alignment.End) {
                     Text(count,
@@ -191,12 +194,15 @@ import kotlinx.coroutines.*
     }
     if(choose) ProgramPicker(s,db,{choose=false},{choose=false;create(it)})
     rows.find { it.name==name }?.let { r ->
-        Sheet({name=null}) {
+        val note=s.local.exerciseNotes[r.name].orEmpty()
+        val height=with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+        Sheet({name=null},compact=w!=null && height<730.dp) {
             val ex=b.catalog.getValue(r.name)
             val last=b.history.lastOrNull { it.name==r.name }
             val remote=last==null || last in s.book.history
+            fun saveNote(text:String) { db.configure { it.withExerciseNote(r.name,text) } }
             if(w!=null) {
-                SetEditor(r,ex,last,remote,s.local.timer,w.first ?: opened,{ name=null;remove=r.name }) { index,set ->
+                SetEditor(r,ex,last,remote,s.local.timer,w.first ?: opened,note,::saveNote,{ name=null;remove=r.name }) { index,set ->
                     val lift=set?.copy(openedAt=opened.takeIf { it in 1..set.at } ?: set.at)
                     val edited=w.edit(r.name,index,lift)
                     val changed=if(edited.count==0) edited.copy(start=0) else edited
@@ -206,7 +212,7 @@ import kotlinx.coroutines.*
                 }
             } else {
                 Text(ex.name,style=fonts.titleLarge,fontWeight=FontWeight.Bold)
-                Row(horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+                ExerciseSummary(ex.name,note,::saveNote) {
                     Caption(ui.sets(r.target))
                     Caption(ex.low.toString()+"–"+ex.high+" reps")
                 }
@@ -255,7 +261,8 @@ import kotlinx.coroutines.*
     Text(time,color=colors.primary,style=fonts.labelLarge.copy(fontFeatureSettings="tnum"))
 }
 
-@Composable fun SetEditor(row:Entry,ex:Exercise,last:Entry?,remote:Boolean,timer:Boolean,started:Long,remove:()->Unit,save:(Int,Lift?)->Unit) {
+@Composable fun SetEditor(row:Entry,ex:Exercise,last:Entry?,remote:Boolean,timer:Boolean,started:Long,
+    note:String,saveNote:(String)->Unit,remove:()->Unit,save:(Int,Lift?)->Unit) {
     val ui=LocalUi.current
     var edit by rememberSaveable(row.sets) { mutableStateOf<Int?>(null) }
     var deleteSet by remember { mutableStateOf(false) }
@@ -265,14 +272,14 @@ import kotlinx.coroutines.*
     val reference=last?.work?.getOrNull(index)
     val suggestion=previous?.kg ?: row.sets.lastOrNull()?.kg ?: ex.suggested(last,index,remote)
     Row(verticalAlignment=Alignment.CenterVertically) {
-        Text(ex.name,Modifier.weight(1f),style=fonts.titleLarge,fontWeight=FontWeight.Bold)
+        Text(ex.name,Modifier.weight(1f),style=if(narrowLayout) fonts.titleMedium else fonts.titleLarge,fontWeight=FontWeight.Bold)
         IconButton(remove) { Icon(Icons.Rounded.DeleteOutline,ui("Quitar ejercicio","Remove exercise")) }
         IconButton({info=!info}) { Icon(Icons.Rounded.Info,ui("Detalles del ejercicio","Exercise details")) }
     }
     val current=(index+1).coerceAtMost(ex.maxSets)
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+    ExerciseSummary(ex.name,note,saveNote) {
         Text(ui("Serie ","Set ")+current+ui(" de "," of ")+maxOf(row.target,current),style=fonts.labelLarge,color=colors.primary)
-        Caption(ui("Objetivo ","Target ")+ex.low+"–"+ex.high+" reps",Modifier.weight(1f))
+        Caption(ui("Objetivo ","Target ")+ex.low+"–"+ex.high+" reps")
     }
     AnimatedVisibility(info) {
         Column {
@@ -304,7 +311,8 @@ import kotlinx.coroutines.*
         val reps=previous?.reps ?: manual?.reps ?: reference?.reps
         NumberPad(suggestion,reps?.takeIf { it%1==0.0 }?.fmt().orEmpty(),ex.step,ex.limit,ex.assisted,
             if(edit==null) ui("Guardar serie","Save set") else ui("Corregir","Update"),
-            suggested=previous==null,reference=reference,clock={ SetClock(started,row.sets.lastOrNull()?.at ?: 0L,if(timer) ex.rest else 0) }
+            suggested=previous==null,reference=reference,hasNote=note.isNotBlank(),
+            clock={ SetClock(started,row.sets.lastOrNull()?.at ?: 0L,if(timer) ex.rest else 0) }
         ) { kg,n -> save(index,Lift(kg,n!!,now())) }
     }
     if(edit!=null) {

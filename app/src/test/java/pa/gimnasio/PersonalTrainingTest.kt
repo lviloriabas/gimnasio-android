@@ -66,6 +66,32 @@ class PersonalTrainingTest {
         assertThrows(IllegalArgumentException::class.java) { updated.saveExercise(ex.copy(high=7),"",false) }
         assertThrows(IllegalArgumentException::class.java) { updated.saveExercise(book.catalog.getValue("Squat").copy(low=1),"",false) }
     }
+    @Test fun notesFollowTheExerciseAcrossWorkoutsAndBackups() {
+        val text="Barra alta\nAgarre cerrado"
+        val current=personal.local.copy(draft=training).withExerciseNote("Squat","  $text  ")
+        assertSame(training,current.draft)
+        val done=personal.copy(local=current).finishWorkout()
+        assertEquals(complete(training).local.pending.single().session,done.local.pending.single().session)
+        val restored=readBackup(codec.encodeToString(done.snapshot()).byteInputStream()).restored()
+        val next=restored.local.copy(draft=training.copy(plan=plan.copy(day="C")).clear())
+        assertEquals(text,next.exerciseNotes["Squat"])
+        assertEquals("Asiento 3",next.exerciseNotes[ex.name])
+        val edited=next.withExerciseNote(ex.name,"Asiento 5").copy(draft=null)
+        assertEquals("Asiento 5",edited.exerciseNotes[ex.name])
+        assertEquals(mapOf("Squat" to text),edited.withExerciseNote(ex.name,"   ").exerciseNotes)
+        assertEquals(next.pending,edited.pending)
+    }
+
+    @Test fun notesUseTheSameLimitOnDeviceAndInBackups() {
+        val full="a".repeat(180)
+        val local=personal.local.withExerciseNote("Squat",full)
+        assertEquals(full,personal.copy(local=local).snapshot().restored().local.exerciseNotes["Squat"])
+        assertThrows(IllegalArgumentException::class.java) { local.withExerciseNote("Squat",full+"b") }
+        assertThrows(IllegalArgumentException::class.java) { local.withExerciseNote(" ","test") }
+        val invalid=local.copy(exerciseNotes=mapOf("Squat" to full+"b"))
+        assertThrows(IllegalArgumentException::class.java) { personal.copy(local=invalid).snapshot().checked() }
+    }
+
     @Test fun corruptPersonalArchiveIsRejected() {
         val loose=personal.local.copy(personalRows=training.rows)
         assertThrows(IllegalArgumentException::class.java) { State(book,loose).snapshot().checked() }

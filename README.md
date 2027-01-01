@@ -37,6 +37,14 @@ Se utiliza una selección de [Open Exercise Art de Alex Mollard](https://github.
 
 ## Uso
 
+### Notas por ejercicio
+
+En **Entrenar**, abre un ejercicio y toca **Nota** antes o durante la sesión. Puedes guardar hasta 180 caracteres en varias líneas, por ejemplo, la altura del asiento y el agarre. El recordatorio aparece en la lista y junto al objetivo cada vez que vuelvas a ese ejercicio, incluso en otra rutina. Toca el papel para leer la nota completa, editarla o eliminarla.
+
+La nota se guarda al pulsar **Guardar**, aunque luego canceles el entrenamiento. Se conserva en el dispositivo y en las copias JSON, SQLite y de Drive si las activas. No se envía a Sheets.
+
+### Entrenamientos y registros
+
 - En **Entrenar**, toca el título para elegir el entrenamiento por su nombre. Puedes abrir directamente cualquier ejercicio. **Añadir** busca por nombre o grupo muscular, también durante la sesión. Solo se añaden a la sesión actual. El catálogo y los planes originales se editan en Sheets. En el selector, pulsa **+ Rutina** para crear un plan con entrenamientos, ejercicios y series. El lápiz cambia el nombre visible de una rutina. Estos cambios se guardan en la aplicación y sus copias, sin modificar la pestaña Rutina.
 - El panel inferior separa peso y repeticiones. Puedes alternar kg y lb en el teclado. Al modificar una sugerencia verás el valor original arriba. La siguiente serie parte del peso y las repeticiones que guardaste. Toca el dato para editarlo. El primer número reemplaza la sugerencia. Pulsa **Anterior** cuando aparezca el icono de copia para reutilizar el peso y las repeticiones de esa serie. Revisa las cifras y pulsa **Guardar serie**. Los controles de ajuste usan el salto del ejercicio. **Guardar serie** registra la hora. Toca una serie guardada para corregirla antes de finalizar.
 - **Mostrar descanso** está desactivado inicialmente. Al activarlo aparecen los minutos propuestos y la cuenta atrás. Los tiempos de sesión y las marcas por serie funcionan independientemente.

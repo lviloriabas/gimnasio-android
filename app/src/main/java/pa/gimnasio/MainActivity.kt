@@ -150,10 +150,12 @@ val edge=Modifier.padding(horizontal=20.dp)
     }
 }
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun Sheet(close:()->Unit,content:@Composable ColumnScope.()->Unit) {
-    ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)) {
-        Column(edge.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom=22.dp),
-            verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
+@Composable fun Sheet(close:()->Unit,compact:Boolean=false,content:@Composable ColumnScope.()->Unit) {
+    ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
+        dragHandle=if(compact) null else ({ BottomSheetDefaults.DragHandle() })) {
+        Column(edge.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(top=if(compact) 10.dp else 0.dp,bottom=if(compact) 8.dp else 22.dp),
+            verticalArrangement=Arrangement.spacedBy(if(compact) 4.dp else 12.dp),content=content)
     }
 }
 @Composable fun SearchInput(value:String,label:String,link:Boolean=false,change:(String)->Unit) {

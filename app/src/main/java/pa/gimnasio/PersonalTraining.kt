@@ -1,6 +1,14 @@
 package pa.gimnasio
 
 internal fun exerciseKey(name:String)=artKey(name)
+internal const val EXERCISE_NOTE_LIMIT=180
+
+internal fun Local.withExerciseNote(name:String,text:String):Local {
+    require(name.isNotBlank() && text.length<=EXERCISE_NOTE_LIMIT)
+    val note=text.trim()
+    return copy(exerciseNotes=if(note.isEmpty()) exerciseNotes-name else exerciseNotes+(name to note))
+}
+
 internal fun Exercise.validPersonal()=exerciseKey(name).isNotEmpty() && name==name.trim() && name.length<=80 &&
     name.none(Char::isISOControl) && group.isNotBlank() && group.length<=80 &&
     low in 1..999 && high in low..999 && step in 0.0..2000.0 && rest in 0..3600 &&
@@ -9,15 +17,13 @@ internal fun Exercise.validPersonal()=exerciseKey(name).isNotEmpty() && name==na
 // Stable names link notes, illustrations, plans and performed sets. The remote
 // catalog stays unchanged, even when the user edits targets or instructions.
 internal fun State.saveExercise(ex:Exercise,note:String,create:Boolean):State {
-    require(note.length<=180)
     val key=ex.name
     val custom=key !in book.catalog
     if(create) require(catalog.keys.none { exerciseKey(it)==exerciseKey(key) })
     else require(key in catalog)
     if(custom) require(ex.validPersonal()) else require(ex==book.catalog[key])
-    return copy(local=local.copy(
-        customExercises=if(custom) local.customExercises+(key to ex) else local.customExercises,
-        exerciseNotes=if(note.isBlank()) local.exerciseNotes-key else local.exerciseNotes+(key to note.trim())))
+    return copy(local=local.withExerciseNote(key,note).copy(
+        customExercises=if(custom) local.customExercises+(key to ex) else local.customExercises))
 }
 
 // Keep the same session key and full timing log for mixed sessions. Only the

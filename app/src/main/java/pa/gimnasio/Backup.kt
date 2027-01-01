@@ -52,7 +52,7 @@ fun Archive.checked():Archive {
         require(w.rows.all { it.name in combined.catalog && it.sets.size<=8 && it.target in 1..8 && it.sets.all { lift->lift.kg in 0.0..2000.0 && lift.reps in 1.0..999.0 && lift.reps%1==0.0 } })
     }
     preferences?.let { p ->
-        require(p.exerciseNotes.all { (name,note) -> name.isNotBlank() && note.length<=180 })
+        require(p.exerciseNotes.all { (name,note) -> name.isNotBlank() && note.length<=EXERCISE_NOTE_LIMIT })
         require(p.personalRows.all { r -> r.name in custom && r.start>0 && r.target in 1..8 &&
             r.sets.size in 1..8 && (r.cells.isEmpty() || r.cells.size==16) &&
             r.sets.all { it.kg in 0.0..2000.0 && it.reps in 1.0..999.0 && it.reps%1==0.0 } &&

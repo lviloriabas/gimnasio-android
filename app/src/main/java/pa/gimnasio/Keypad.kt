@@ -93,7 +93,7 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
 
 @Composable fun NumberPad(
     initialKg:Double?,initialReps:String?=null,step:Double=0.1,limit:Double?=null,assisted:Boolean=false,
-    submit:String,suggested:Boolean=false,reference:Lift?=null,clock:(@Composable ()->Unit)?=null,
+    submit:String,suggested:Boolean=false,reference:Lift?=null,hasNote:Boolean=false,clock:(@Composable ()->Unit)?=null,
     save:(Double,Int?)->Unit
 ) {
     val ui=LocalUi.current
@@ -112,8 +112,9 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
     }
     val count=validReps(reps)
     val current=if(editingKg) kg else reps
-    val short=LocalWindowInfo.current.containerSize.height < with(LocalDensity.current) { 730.dp.toPx() }
-    val height=if(short) 50.dp else 60.dp
+    val windowHeight=with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val short=windowHeight < (if(hasNote) 850.dp else 730.dp)
+    val height=if(short && clock!=null) 48.dp else if(short) 50.dp else 60.dp
     val message=when {
         kg.isNotBlank() && !kg.endsWith(".") && weight==null -> units.mass(if(body) 1.0 else 0.0)+" – "+units.mass(if(body) 600.0 else 2000.0)
         weight!=null && limit!=null && weight>limit -> ui("Máximo del equipo  ","Equipment limit  ")+units.mass(limit)
@@ -167,8 +168,9 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
             Box(Modifier.width(38.dp).height(3.dp).background(if(active) tint else Color.Transparent,CircleShape))
         }
     }
-    if(clock!=null) {
-        val compact=narrowLayout
+    val clockByUnits=clock!=null && reference==null && windowHeight<730.dp
+    if(clock!=null && !clockByUnits) {
+        val compact=narrowLayout && !short
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) {
@@ -188,7 +190,8 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
         }
         if(compact && reference!=null) Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd) { clock() }
     }
-    Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=if(clockByUnits) Arrangement.SpaceBetween else Arrangement.Center) {
         Box(Modifier.width(152.dp)) {
             Choices(listOf("kg","lb"),if(lb) 1 else 0,fitLabels=true) { i ->
                 val next=i==1
@@ -203,6 +206,7 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
                 editingKg=true
             }
         }
+        if(clockByUnits) clock?.invoke()
     }
     if(suggested) {
         val changed=listOfNotNull(

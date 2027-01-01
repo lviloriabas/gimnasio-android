@@ -52,20 +52,28 @@ internal val dataColors:DataColors
 
 private val spanish=Locale.forLanguageTag("es")
 private val Ui.locale get()=if(english) Locale.US else spanish
-internal fun Ui.namedDate(day:LocalDate)=
-    day.dayOfWeek.getDisplayName(TextStyle.FULL,locale).replaceFirstChar { it.uppercaseChar() }+", "+date(day)
+private fun Ui.shortMonth(day:LocalDate):String {
+    // Android and the JVM may supply the abbreviation with or without a period.
+    val month=day.month.getDisplayName(TextStyle.SHORT,locale).trimEnd('.')
+    return if(english) month else "$month."
+}
+
+internal fun Ui.namedDate(day:LocalDate):String {
+    val weekday=day.dayOfWeek.getDisplayName(TextStyle.FULL,locale).replaceFirstChar { it.uppercaseChar() }
+    val text=if(english) date(day) else "${day.dayOfMonth} de ${shortMonth(day)} de ${day.year}"
+    return "$weekday, $text"
+}
 internal fun Ui.weekSpan()=if(sundayFirst) this("De domingo a sábado","Sunday to Saturday")
     else this("De lunes a domingo","Monday to Sunday")
 
 internal fun Ui.weekLabel(from:LocalDate,to:LocalDate):Pair<String,String> {
     if(from.month!=to.month || from.year!=to.year) return shortDate(from) to ("– "+shortDate(to))
     val days=if(from==to) from.dayOfMonth.toString() else "${from.dayOfMonth}–${to.dayOfMonth}"
-    val month=from.month.getDisplayName(TextStyle.SHORT,locale).trimEnd('.')
-    return days to month
+    return days to shortMonth(from)
 }
 
 internal fun Ui.shortDate(day:LocalDate,year:Boolean=false):String {
-    val month=day.month.getDisplayName(TextStyle.SHORT,locale).trimEnd('.')
+    val month=shortMonth(day)
     val text=if(monthFirst) "$month ${day.dayOfMonth}" else "${day.dayOfMonth} $month"
     return if(year) "$text ${day.year}" else text
 }

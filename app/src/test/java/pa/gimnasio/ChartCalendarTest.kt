@@ -10,9 +10,31 @@ class ChartCalendarTest {
     private val sunday=LocalDate.of(2027,1,3)
     private val monday=sunday.plusDays(1)
     @Test fun barLabelsUseIncludedDatesEvenAcrossNewYear() {
-        assertEquals("28 dic" to "– 3 ene",Ui().weekLabel(sunday.minusDays(6),sunday))
-        assertEquals("4–10" to "ene",Ui().weekLabel(monday,monday.plusDays(6)))
+        assertEquals("28 dic." to "– 3 ene.",Ui().weekLabel(sunday.minusDays(6),sunday))
+        assertEquals("4–10" to "ene.",Ui().weekLabel(monday,monday.plusDays(6)))
         assertEquals("4" to "Jan",Ui(true).weekLabel(monday,monday))
+    }
+    @Test fun spanishWeekdayHeadingsSpellOutTheDateWithoutChangingNumericFormats() {
+        val thursday=LocalDate.of(2026,12,31)
+        assertEquals("Jueves, 31 de dic. de 2026",Ui().namedDate(thursday))
+        assertEquals("Domingo, 3 de ene. de 2027",Ui(monthFirst=true).namedDate(sunday))
+        assertEquals("31/12/2026",Ui().date(thursday))
+        assertEquals("12/31/2026",Ui(monthFirst=true).date(thursday))
+        assertEquals("Thursday, 12/31/2026",Ui(english=true,monthFirst=true).namedDate(thursday))
+    }
+    @Test fun spanishAbbreviationsShareOnePeriodAcrossHeadingsRangesAndCharts() {
+        val ui=Ui()
+        val months=listOf("ene.","feb.","mar.","abr.","may.","jun.","jul.","ago.","sept.","oct.","nov.","dic.")
+        months.forEachIndexed { index,month ->
+            val day=LocalDate.of(2026,index+1,1)
+            assertTrue(ui.namedDate(day).endsWith(", 1 de $month de 2026"))
+            assertEquals("1 $month",ui.shortDate(day))
+            assertEquals("1" to month,ui.weekLabel(day,day))
+            assertEquals("1 – 7 $month 2026",ui.interval(day,day.plusDays(6)))
+        }
+        assertEquals("28 dic. 2026 – 3 ene. 2027",ui.interval(sunday.minusDays(6),sunday))
+        assertEquals("ene. 3 2027",Ui(monthFirst=true).shortDate(sunday,true))
+        assertEquals("Jan 3 2027",Ui(english=true,monthFirst=true).shortDate(sunday,true))
     }
     @Test fun displaySettingsDoNotChangeTheStoredWeight() {
         val prefs=codec.decodeFromString<Local>("{}")

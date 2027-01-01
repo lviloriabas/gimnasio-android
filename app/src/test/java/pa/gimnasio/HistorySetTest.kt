@@ -127,11 +127,33 @@ class HistorySetTest {
     @Test fun onlyShowRecordedIntervalsAndPreserveMissingPositions() {
         val row=Entry("Press",1000,listOf(1000L,61000L,91000L,121000L).map { Lift(50.0,8,it) })
         val session=HistorySession(1000,null,listOf(row),listOf(row).events())
-        assertEquals(listOf("01:00","00:30","00:30"),session.withinExerciseIntervals(row))
+        val gaps=session.withinExerciseIntervals(row)
+        assertEquals(listOf(60L,30L,30L),gaps)
+        assertEquals(listOf("01:00 min","00:30 min","00:30 min"),gaps.map { intervalTime(requireNotNull(it)) })
         assertTrue(session.copy(events=emptyList()).withinExerciseIntervals(row).isEmpty())
         val other=SetEvent("Curl",0,0,80000)
         val mixed=session.copy(events=(session.events+other).sortedBy { it.saved })
-        assertEquals(listOf("01:00","—","00:30"),mixed.withinExerciseIntervals(row))
+        assertEquals(listOf(60L,null,30L),mixed.withinExerciseIntervals(row))
         assertEquals("Curl",mixed.interval(row.name,2)?.previous)
+    }
+    @Test fun durationSeparatorsKeepMinutesAndSecondsDistinctFromClockTime() {
+        assertEquals("00:00 min",intervalTime(0))
+        assertEquals("02:15 min",intervalTime(135))
+        assertEquals("59:59 min",intervalTime(3599))
+        assertEquals("60:00 min",intervalTime(3600))
+        assertEquals("62:15 min",intervalTime(3735))
+        val late=java.time.LocalDate.of(2026,12,31).atMidnight()+86340000
+        val row=Entry("Press",late,listOf(Lift(50.0,8,late),Lift(55.0,6,late+135000)))
+        assertEquals(listOf("23:59","00:01"),row.historySets(Ui()).map { it.time })
+        assertEquals(listOf(135L),HistorySession(late,null,listOf(row),listOf(row).events()).withinExerciseIntervals(row))
+    }
+    @Test fun noSeparatorBridgesAnUntimedOrOutOfOrderSet() {
+        val row=Entry("Press",1000,listOf(1000L,0L,91000L,121000L).map { Lift(50.0,8,it) })
+        val session=HistorySession(1000,null,listOf(row),listOf(row).events())
+        assertEquals(listOf(null,null,30L),session.withinExerciseIntervals(row))
+        val unordered=row.copy(sets=row.sets.reversed())
+        val reversed=HistorySession(1000,null,listOf(unordered),listOf(unordered).events())
+        assertTrue(reversed.withinExerciseIntervals(unordered).isEmpty())
+        assertTrue(session.withinExerciseIntervals(row.copy(sets=row.sets.take(1))).isEmpty())
     }
 }

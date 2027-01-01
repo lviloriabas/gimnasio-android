@@ -131,7 +131,7 @@ private data class Region(val key:String,val path:Path)
     }
 }
 
-// Keep the same numeric edges on every row. The time column belongs to the whole session.
+// The editor, previous sets and the large-text history layout use labeled rows.
 @Composable internal fun SetLine(set:HistorySet,stacked:Boolean,showTime:Boolean=false) {
     val gap=Arrangement.spacedBy(12.dp)
     val ink=colors.onSurfaceVariant
@@ -140,7 +140,7 @@ private data class Region(val key:String,val path:Path)
     @Composable fun RowScope.values() {
         Text(set.load,Modifier.weight(1.15f),style=body,fontWeight=FontWeight.Medium,
             textAlign=if(stacked) TextAlign.Start else TextAlign.End)
-        Text(set.reps,Modifier.weight(if(showTime && !stacked) .95f else 1.3f),style=body,textAlign=TextAlign.End)
+        Text(set.reps,Modifier.weight(1.3f),style=body,textAlign=TextAlign.End)
     }
     if(stacked) Column(line) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=gap) {
@@ -151,7 +151,6 @@ private data class Region(val key:String,val path:Path)
     } else Row(line,horizontalArrangement=gap,verticalAlignment=Alignment.CenterVertically) {
         Text(set.label,Modifier.weight(.85f),style=body,color=ink)
         values()
-        if(showTime) Text(set.time.orEmpty(),Modifier.weight(.75f),style=body,color=ink,textAlign=TextAlign.End)
     }
 }
 
@@ -209,8 +208,6 @@ private data class Region(val key:String,val path:Path)
             }
             AnimatedVisibility(expanded) {
                 Column(Modifier.padding(horizontal=16.dp)) {
-                    val timed=session.events.isNotEmpty()
-                    val stackSets=narrowLayout || rows.any { r -> r.sets.any { it.type=="C" } }
                     shown.forEach { row ->
                         Gap(8)
                         Column(Modifier.fillMaxWidth().padding(bottom=14.dp)) {
@@ -221,28 +218,12 @@ private data class Region(val key:String,val path:Path)
                                 Text(row.name,Modifier.weight(1f).semantics { heading() },fontWeight=FontWeight.SemiBold)
                                 Icon(Icons.AutoMirrored.Rounded.ShowChart,null,Modifier.size(20.dp),tint=colors.primary)
                             }
-                            val sets=remember(row,ui) { row.historySets(ui) }
-                            if(timed && sets.any { it.time!=null }) {
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                                    Caption(ui("Series","Sets"))
-                                    Caption(ui("Hora de registro","Logged at"))
-                                }
-                            }
-                            sets.forEach { set -> SetLine(set,stackSets,timed) }
-                            val intervals=remember(row,session) { session.withinExerciseIntervals(row) }
-                            if(intervals.isNotEmpty()) {
-                                Gap(6)
-                                Caption(ui("Entre registros de series","Between set logs"))
-                                val numbers=row.slotNumbers()
-                                intervals.forEachIndexed { i,duration ->
-                                    if(duration!="—") DataRow(ui("Series ","Sets ")+
-                                        "${numbers[i]}–${numbers[i+1]}",duration)
-                                }
-                            }
+                            HistoryTable(session,row)
                             val assisted=catalog[row.name]?.assisted==true
                             val volume=row.work.workingVolume(assisted)
                             val estimate=row.work.estimatedMax(assisted)
                             if(volume!=null || estimate!=null) {
+                                HorizontalDivider(color=colors.outlineVariant)
                                 Gap(10)
                                 FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(24.dp)) {
                                     if(volume!=null) Stat(ui("Volumen","Volume"),ui.mass(volume))

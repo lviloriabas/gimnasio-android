@@ -121,12 +121,24 @@ internal fun Entry.historySets(ui:Ui):List<HistorySet> {
 internal fun HistorySession.switchTime(row:Entry,index:Int):String? =
     interval(row.name,index)?.takeIf { it.previous!=row.name }?.let { elapsed(it.seconds) }
 
-internal fun HistorySession.withinExerciseIntervals(row:Entry):List<String> {
-    val gaps=row.sets.indices.map { interval(row.name,it)?.takeIf { gap -> gap.previous==row.name } }
-    if(gaps.none { it!=null }) return emptyList()
-    return gaps.drop(1).map { gap -> gap?.let { elapsed(it.seconds) } ?: "—" }
+// A separator must belong to adjacent rows AND consecutive events. A correction
+// without a timestamp or an intervening exercise breaks that connection.
+internal fun HistorySession.withinExerciseIntervals(row:Entry):List<Long?> {
+    if(row.sets.size<2) return emptyList()
+    val gaps=MutableList<Long?>(row.sets.size-1) { null }
+    for(i in 1 until events.size) {
+        val a=events[i-1]
+        val b=events[i]
+        if(a.exercise!=row.name || b.exercise!=row.name || a.index !in gaps.indices || b.index!=a.index+1) continue
+        if(row.sets[a.index].at==a.saved && row.sets[b.index].at==b.saved) {
+            gaps[a.index]=intervalAt(i)?.seconds
+        }
+    }
+    return if(gaps.any { it!=null }) gaps else emptyList()
 }
 
+// Keep the same minutes:seconds scale even when a gap crosses an hour.
+internal fun intervalTime(seconds:Long) = "%02d:%02d min".format(seconds/60,seconds%60)
 
 // The session timeline stays chronological even when exercise cards are sorted by name.
 internal fun HistorySession.changesOfExercise()=events.mapIndexedNotNull { i,event ->

@@ -1,33 +1,19 @@
 package pa.gimnasio
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.*
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 
 import android.accounts.AccountManager
 import android.content.Intent
 import androidx.core.net.toUri
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts.*
@@ -84,26 +70,22 @@ import com.google.android.gms.common.GoogleApiAvailability
         }
     }
     val scroll=key(panel) { rememberScrollState() }
-    Column(edge.fillMaxSize().verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(if(panel==1) 4.dp else 12.dp)) {
+    val inset=if(panel==1 && narrowLayout) Modifier.padding(horizontal=16.dp) else edge
+    Column(inset.fillMaxSize().verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(if(panel==1) 4.dp else 12.dp)) {
         if(panel==1) {
-            Heading(ui("Entrenamiento","Workout"))
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Text(ui("Ejercicios en orden alfabético","Alphabetical exercises"),Modifier.weight(1f))
-                Switch(l.alpha,{ value -> db.edit { it.copy(alpha=value) } })
+            WorkoutPreferences(l,db)
+            SettingsSection(ui("Tema y colores","Theme and colors"))
+            Choices(listOf(ui("Sistema","System"),ui("Claro","Light"),ui("Oscuro","Dark")),l.theme,fitLabels=true) { theme ->
+                db.edit { it.copy(theme=theme) }
             }
-            RestSettings(l,db)
-            Gap(6)
-            Heading(ui("Preferencias","Preferences"))
-            SettingLink(ui("Apariencia","Appearance")) {open(5)}
-            SettingLink(ui("Idioma y formatos","Language and formats")) {open(6)}
-            Gap(6)
-            Heading(ui("Datos","Data"))
-            SettingLink(ui("Sincronización","Sync")) {open(2)}
-            SettingLink("Health Connect") {open(7)}
+            AccentPicker(l,db)
+            LanguagePreferences(l,db)
+            SettingsSection(ui("Datos","Data"))
             SettingLink(ui("Copias y archivos","Backups and files")) {open(3)}
             SettingLink(ui("Papelera","Trash")) {open(4)}
-            Gap(6)
-            Heading(ui("Información","Information"))
+            SettingLink(ui("Sincronización","Sync")) {open(2)}
+            SettingLink("Health Connect") {open(7)}
+            SettingsSection(ui("Información","Information"))
             Caption(ui("Versión instalada","Installed version") + " " + BuildConfig.VERSION_NAME)
             if (checkUpdates == null) Caption(ui("Buscando actualizaciones…","Checking for updates…"))
             else SettingLink(ui("Buscar actualizaciones","Check for updates"), checkUpdates)
@@ -128,30 +110,6 @@ import com.google.android.gms.common.GoogleApiAvailability
                 Caption(ui("Los tonos indican la participación aproximada de cada grupo.","Shading indicates approximate muscle involvement."))
             }
             Gap()
-        } else if(panel==5) {
-            Caption(ui("Tema","Theme"))
-            Choices(listOf(ui("Sistema","System"),ui("Claro","Light"),ui("Oscuro","Dark")),l.theme) { theme->db.edit { it.copy(theme=theme) } }
-            AccentPicker(l,db)
-        } else if(panel==6) {
-            Caption(ui("Idioma","Language"))
-            Options(listOf("Español","English"),l.english) { value -> db.edit { it.copy(english=value) } }
-            val auto=ui("Idioma","Language")
-            Caption(ui("Separador decimal","Decimal separator"))
-            Choices(listOf(auto,ui("Coma","Comma"),ui("Punto","Point")),listOf(null,false,true).indexOf(l.decimalPoint),true) { i ->
-                db.configure { it.copy(decimalPoint=listOf(null,false,true)[i]) }
-            }
-            Caption(ui("Unidad de peso","Weight unit"))
-            Choices(listOf(auto,"kg","lb"),listOf(null,false,true).indexOf(l.pounds),true) { i ->
-                db.configure { it.copy(pounds=listOf(null,false,true)[i]) }
-            }
-            Caption(ui("Formato de fecha","Date format"))
-            Options(listOf(ui("DD/MM/AAAA","DD/MM/YYYY"),ui("MM/DD/AAAA","MM/DD/YYYY")),l.monthFirst) { value ->
-                db.edit { it.copy(monthFirst=value) }
-            }
-            Caption(ui("Inicio de la semana","Start of week"))
-            Options(listOf(ui("Lunes","Monday"),ui("Domingo","Sunday")),l.sundayFirst) { sunday ->
-                db.configure { it.copy(sundayFirst=sunday) }
-            }
         } else if(panel==7) {
             HealthSetting(db,s)
         } else if(panel==2) {
@@ -189,9 +147,7 @@ import com.google.android.gms.common.GoogleApiAvailability
             }
             if(l.email.isBlank()) {
                 Caption(ui("Al conectar se enviarán los registros en cola y los nuevos entrenamientos y pesajes. Evita editar las mismas filas durante el envío.","Connecting sends queued entries, new workouts and weigh-ins. Avoid editing the same rows during sync."))
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Text(ui("Copia privada en Google Drive","Private Google Drive backup"),Modifier.weight(1f));Switch(drive,{drive=it})
-                }
+                SettingSwitch(ui("Copia privada en Google Drive","Private Google Drive backup"),drive) { drive=it }
                 Action(ui("Conectar Google","Connect Google"),id.matches(Regex("[A-Za-z0-9_-]{20,120}"))) { confirm=true }
             } else {
                 if(l.status=="Vuelve a autorizar la cuenta en Ajustes.") {
@@ -263,6 +219,47 @@ import com.google.android.gms.common.GoogleApiAvailability
     }
 }
 
+@Composable private fun SettingsSection(title:String) {
+    HorizontalDivider(Modifier.padding(vertical=8.dp),color=colors.outlineVariant)
+    Heading(title,Modifier.padding(bottom=4.dp))
+}
+
+@Composable private fun WorkoutPreferences(l:Local,db:Store) {
+    val ui=LocalUi.current
+    Heading(ui("Entrenamiento","Workout"),Modifier.padding(bottom=4.dp))
+    Caption(ui("Unidad de peso","Weight unit"))
+    AutomaticChoice(ui("kg","lb"),"kg","lb",l.pounds) { value ->
+        db.configure { it.copy(pounds=value) }
+    }
+    SettingSwitch(ui("Ejercicios en orden alfabético","Alphabetical exercises"),l.alpha) { value ->
+        db.edit { it.copy(alpha=value) }
+    }
+    RestSettings(l,db)
+}
+
+@Composable private fun LanguagePreferences(l:Local,db:Store) {
+    val ui=LocalUi.current
+    SettingsSection(ui("Idioma y formatos","Language and formats"))
+    Options(listOf("Español","English"),l.english) { value -> db.edit { it.copy(english=value) } }
+    Caption(ui("Separador decimal","Decimal separator"),Modifier.padding(top=6.dp))
+    AutomaticChoice(ui("1,5","1.5"),ui("Coma","Comma"),ui("Punto","Point"),l.decimalPoint) { value ->
+        db.configure { it.copy(decimalPoint=value) }
+    }
+    Caption(ui("Formato de fecha","Date format"),Modifier.padding(top=6.dp))
+    Options(listOf(ui("DD/MM/AAAA","DD/MM/YYYY"),ui("MM/DD/AAAA","MM/DD/YYYY")),l.monthFirst) { value ->
+        db.edit { it.copy(monthFirst=value) }
+    }
+    Caption(ui("Inicio de la semana","Start of week"),Modifier.padding(top=6.dp))
+    Options(listOf(ui("Lunes","Monday"),ui("Domingo","Sunday")),l.sundayFirst) { sunday ->
+        db.configure { it.copy(sundayFirst=sunday) }
+    }
+}
+
+@Composable private fun AutomaticChoice(default:String,first:String,second:String,value:Boolean?,onSelect:(Boolean?)->Unit) {
+    val values=listOf(null,false,true)
+    Choices(listOf("Auto ($default)",first,second),values.indexOf(value),fitLabels=true) { onSelect(values[it]) }
+}
+
 @Composable private fun Options(labels:List<String>,second:Boolean,onSelect:(Boolean)->Unit) {
-    Choices(labels,if(second) 1 else 0) { onSelect(it==1) }
+    Choices(labels,if(second) 1 else 0,fitLabels=true) { onSelect(it==1) }
 }

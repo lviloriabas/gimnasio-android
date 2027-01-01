@@ -11,9 +11,18 @@ class ChartCalendarTest {
     private val monday=sunday.plusDays(1)
     @Test fun historyWeekKeepsBothDatesTogetherAcrossNewYear() {
         val start=sunday.minusDays(6)
-        assertEquals("Semana del 28\u00a0dic.\u00a02026 al\u00a03\u00a0ene.\u00a02027",Ui().historyWeek(start))
-        assertEquals("Semana del 4 al 10 ene. 2027",Ui().historyWeek(monday).replace('\u00a0',' '))
-        assertEquals("Week of Dec 28 2026 to Jan 3 2027",Ui(true,true).historyWeek(start).replace('\u00a0',' '))
+        assertEquals("Del 28 de dic. de 2026 al 3 de ene. de 2027",Ui().historyWeek(start).replace('\u00a0',' '))
+        assertEquals("Dec 28, 2026 \u2013 Jan 3, 2027",Ui(true,true).historyWeek(start).replace('\u00a0',' '))
+        assertEquals(1,Ui().historyWeek(start).count { it==' ' })
+    }
+    @Test fun historyWeekUsesCompactLocalizedDates() {
+        val start=LocalDate.of(2026,12,21)
+        assertEquals("21-27 de dic. de 2026",Ui().historyWeek(start).replace('\u00a0',' '))
+        assertEquals("Dec 21\u201327, 2026",Ui(true,true).historyWeek(start).replace('\u00a0',' '))
+        assertEquals("21\u201327 Dec 2026",Ui(true).historyWeek(start).replace('\u00a0',' '))
+        val april=LocalDate.of(2026,4,27)
+        assertEquals("Del 27 de abr. al 3 de may. de 2026",Ui().historyWeek(april).replace('\u00a0',' '))
+        assertEquals("Apr 27 \u2013 May 3, 2026",Ui(true,true).historyWeek(april).replace('\u00a0',' '))
     }
     @Test fun barLabelsUseIncludedDatesEvenAcrossNewYear() {
         assertEquals("28 dic." to "– 3 ene.",Ui().weekLabel(sunday.minusDays(6),sunday))

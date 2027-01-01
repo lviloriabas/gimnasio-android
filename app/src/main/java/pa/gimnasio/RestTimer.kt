@@ -4,7 +4,7 @@ import android.Manifest
 import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
-import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -39,30 +39,25 @@ private fun Context.precise()=Build.VERSION.SDK_INT<31 || getSystemService(Alarm
         allowed=granted
         db.edit { it.copy(restAlerts=granted) }
     }
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Text(ui("Mostrar descanso","Show rest timer"),Modifier.weight(1f))
-        Switch(l.timer,{ value -> db.edit { it.copy(timer=value) } })
+    SettingSwitch(ui("Mostrar descanso","Show rest timer"),l.timer) { value ->
+        db.edit { it.copy(timer=value) }
     }
     if(!l.timer) return
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Text(ui("Avisar al terminar el descanso","Notify when rest ends"),Modifier.weight(1f))
-        Switch(l.restAlerts && allowed,{ value ->
-            if(value && !allowed && Build.VERSION.SDK_INT>=33) request.launch(Manifest.permission.POST_NOTIFICATIONS)
-            else db.edit { it.copy(restAlerts=value) }
-        })
+    SettingSwitch(ui("Avisar al terminar el descanso","Notify when rest ends"),l.restAlerts && allowed) { value ->
+        if(value && !allowed && Build.VERSION.SDK_INT>=33) request.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else db.edit { it.copy(restAlerts=value) }
     }
     if(!allowed) SettingLink(ui("Permitir notificaciones en Android","Allow notifications in Android")) {
         ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,ctx.packageName))
     }
     if(l.restAlerts && allowed) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text(ui("Vibrar con el aviso","Vibrate with notification"),Modifier.weight(1f))
-            Switch(l.restVibrate,{ value -> db.edit { it.copy(restVibrate=value) } })
+        SettingSwitch(ui("Vibrar con el aviso","Vibrate with notification"),l.restVibrate) { value ->
+            db.edit { it.copy(restVibrate=value) }
         }
         if(Build.VERSION.SDK_INT>=31 && !precise) {
             Caption(ui("Android puede retrasar el aviso con la pantalla apagada.",
                 "Android may delay notifications when the screen is off."))
-            val intent=Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+ctx.packageName))
+            val intent=Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,"package:${ctx.packageName}".toUri())
             if(intent.resolveActivity(ctx.packageManager)!=null)
                 SettingLink(ui("Permitir alarmas exactas","Allow exact alarms")) { ctx.startActivity(intent) }
         }

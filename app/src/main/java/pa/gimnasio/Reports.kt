@@ -86,15 +86,15 @@ private data class Region(val key:String,val path:Path)
         val copy=source?.let { s.repeatWorkout(it) }
         if(copy==null) Sheet({repeating=null}) {
             Heading(ui("No se puede repetir","Cannot repeat workout"))
-            Caption(if(s.local.draft!=null) ui("Hay una sesión en curso. Finalízala o cancélala antes de repetir otra.",
-                "Finish or cancel your current workout before repeating another.")
+            Caption(if(s.local.draft!=null) ui("Finaliza o cancela la sesión en curso.",
+                "Finish or cancel your current workout.")
                 else ui("Faltan ejercicios del catálogo, no hay series de trabajo o se supera el límite de series.",
                     "Exercises are missing, there are no working sets or the set limit was exceeded."))
             Action(ui("Cerrar","Close")) { repeating=null }
         } else Confirm(ui("¿Repetir entrenamiento?","Repeat workout?"),
-            ui.exercises(copy.rows.size)+", "+ui.sets(copy.rows.sumOf { it.target })+"\n"+
-                ui("Se usará la sesión completa como referencia. Las series empezarán sin marcar.",
-                    "Use the full workout as a reference. All sets will start unchecked."),
+            ui("Vas a repetir ","You’ll repeat ")+ui.sets(copy.rows.sumOf { it.target })+
+                ui(" de "," across ")+ui.exercises(copy.rows.size)+
+                ui(". Las series empezarán sin marcar.",". All sets will start unchecked."),
             ui("Empezar","Start"),{repeating=null}) {
             db.update { it.startRepeat(source) }
             if(db.state.value.local.draft?.repeatFrom==start) repeated()
@@ -132,7 +132,7 @@ private data class Region(val key:String,val path:Path)
                 }
             } else SearchInput(query,ui("Buscar ejercicio","Search exercises")) { query=it }
             Gap(6)
-            if(days.isEmpty()) Caption(if(query.isNotBlank()) ui("Sin sesiones que coincidan.","No matching workouts.") else ui("Tu primera sesión aparecerá aquí al finalizarla.","Finish a workout to see it here."))
+            if(days.isEmpty()) Caption(if(query.isNotBlank()) ui("Sin sesiones que coincidan.","No matching workouts.") else ui("Aún no hay sesiones guardadas.","No saved workouts yet."))
         }
         var precedingWeek:LocalDate?=null
         days.forEach { (day,list) ->
@@ -144,7 +144,7 @@ private data class Region(val key:String,val path:Path)
                     Text(ui.historyWeek(week),
                         Modifier.fillMaxWidth().semantics { heading() },
                         style=fonts.titleLarge.copy(lineBreak=LineBreak.Heading),
-                        textAlign=TextAlign.Center,color=colors.primary,fontWeight=FontWeight.Bold)
+                        textAlign=TextAlign.Start,color=colors.primary,fontWeight=FontWeight.Bold)
                     if(matches==null) {
                         val rows=weeklyRows[week].orEmpty()
                         val totals=remember(rows,s.catalog) { equivalentSets(rows,s.catalog) }
@@ -206,8 +206,8 @@ private data class Region(val key:String,val path:Path)
             horizontalArrangement=Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(description,style=fonts.bodyMedium)
-                Caption(if(gap.untilOpen) ui("Desde la última serie guardada","Since the last saved set")
-                    else ui("Tiempo entre registros","Time between saved sets"))
+                Caption(if(gap.untilOpen) ui("Desde la última serie","Since the last saved set")
+                    else ui("Entre series","Between sets"))
             }
             Text(elapsed(gap.seconds),style=fonts.labelLarge)
         }
@@ -299,7 +299,7 @@ private data class Region(val key:String,val path:Path)
             IconButton(close) { Icon(Icons.Rounded.Close,ui("Cerrar","Close")) }
         }
         LazyColumn(Modifier.fillMaxWidth(),contentPadding=PaddingValues(start=20.dp,end=20.dp,bottom=24.dp)) {
-            exerciseReport(progress,ui,name,s,db)
+            exerciseReport(progress,ui,name)
         }
     }
 }
@@ -317,7 +317,9 @@ private data class Region(val key:String,val path:Path)
     val today=historyToday()
     val weekStart=today.startOfWeek(ui.sundayFirst).minusWeeks(weeks.toLong())
     val week=if(page==2) remember(b.history,weekStart) { b.history.filter { it.day in weekStart..weekStart.plusDays(6) } } else emptyList()
-    val muscles=remember(week,b.catalog) { equivalentSets(week,b.catalog).entries.toList() }
+    val totals=remember(week,b.catalog) { equivalentSets(week,b.catalog) }
+    val muscles=remember(totals,ui) { ui.musclesByName(totals) }
+    val peak=totals.values.maxOrNull() ?: 1.0
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp)) {
         Gap(6)
         Choices(listOf(ui("Rutina","Routine"),ui("Ejercicio","Exercise"),ui("Semana","Week")),page,fitLabels=true) { page=it }
@@ -338,7 +340,7 @@ private data class Region(val key:String,val path:Path)
                         }
                         Gap(6)
                     }
-                    exerciseReport(progress,ui,selected,s,db)
+                    exerciseReport(progress,ui,selected)
                 } else {
                     item {
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
@@ -355,7 +357,7 @@ private data class Region(val key:String,val path:Path)
                             val previous=b.history.filter { it.day<weekStart }.maxOfOrNull { it.day }
                             if(previous!=null) TextButton({
                                 weeks+=java.time.temporal.ChronoUnit.WEEKS.between(previous.startOfWeek(ui.sundayFirst),weekStart).toInt()
-                            }) { Text(ui("Ver semana anterior con registros","Show previous week with workouts")) }
+                            }) { Text(ui("Última semana con datos","Last week with data")) }
                         }
                         else {
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -368,8 +370,8 @@ private data class Region(val key:String,val path:Path)
                                     ?: ui("Sin datos","No data")
                                 DataRow(ui("Volumen con carga","Loaded volume"),volume(week))
                                 Gap(4)
-                                Caption(ui("Solo series de trabajo con peso registrado y sin asistencia.",
-                                    "Only unassisted working sets with recorded weight."))
+                                Caption(ui("Solo series con peso y sin asistencia.",
+                                    "Only unassisted sets with recorded weight."))
                                 Gap(20)
                                 week.groupBy { it.day }.toSortedMap(reverseOrder()).forEach { (day,list)->
                                     Gap(8)
@@ -380,18 +382,18 @@ private data class Region(val key:String,val path:Path)
                                 }
                             } else if(muscles.isEmpty()) Caption(ui("Sin series de trabajo asignadas.","No assigned working sets."))
                             else {
-                                Anatomy(muscles.associate { it.key to it.value/muscles.first().value },Modifier.fillMaxWidth().height(206.dp))
+                                Anatomy(totals.mapValues { it.value/peak },Modifier.fillMaxWidth().height(206.dp))
                                 Heading(ui("Series equivalentes","Equivalent sets"))
-                                Caption(ui("Incluyen el aporte parcial de cada músculo según Ejercicios.","Includes partial contributions from each muscle."))
                                 Gap()
                             }
                         }
                     }
                     if(byMuscle) items(muscles) { group->
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                            Text(ui.name(group.key));Text(group.value.fmt().let { ui.number(it) })
+                            Text(ui.name(group.key),Modifier.weight(1f))
+                            Text(ui.number(group.value.fmt()),fontWeight=FontWeight.SemiBold)
                         }
-                        LinearProgressIndicator({(group.value/muscles.first().value).toFloat()},Modifier.fillMaxWidth().padding(vertical=9.dp),color=dataColors.plot)
+                        LinearProgressIndicator({(group.value/peak).toFloat()},Modifier.fillMaxWidth().padding(vertical=9.dp),color=dataColors.plot)
                     }
                 }
             }

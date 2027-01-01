@@ -19,6 +19,42 @@ class SessionToolsTest {
         assertNull(next.repeatWorkout(session))
     }
 
+    @Test fun manualExerciseOrderSurvivesLanguageAndSortChanges() {
+        val day=plan.copy(goals=linkedMapOf(ex.name to 2,"Remo" to 3))
+        val order=listOf("Remo",ex.name)
+        val saved=Local(alpha=false).applyOrder(day,order,session=false)
+        val restored=codec.decodeFromString<Local>(codec.encodeToString(saved)).copy(alpha=true,english=true)
+        assertEquals(order,restored.orderedPlan(day).goals.keys.toList())
+        assertEquals(day.goals,restored.orderedPlan(day).goals)
+        val reset=restored.copy(trainingOrders=restored.trainingOrders-day.key())
+        assertEquals(listOf(ex.name,"Remo"),reset.orderedPlan(day).goals.keys.toList())
+    }
+
+    @Test fun freeWorkoutProgressionOnlyUsesKnownFreeSessions() {
+        val free=Plan("","",plan.goals)
+        val local=Local(rules=mapOf(ex.name to ProgressRule(1)))
+        fun suggestion(source:Plan?):Prescription {
+            val plans=if(source==null) emptyMap() else mapOf(start to source)
+            return State(book.copy(sessionPlans=plans),local).trainingContext(free,ex,1,row.day).suggestion
+        }
+        assertEquals(Decision.NO_HISTORY,suggestion(plan).reason)
+        assertEquals(Decision.NO_HISTORY,suggestion(null).reason)
+        assertEquals(22.5,suggestion(free).next)
+    }
+
+    @Test fun repeatingAMissingLoadKeepsRepsWithoutFillingFromAnotherSet() {
+        val missing=Lift(0.0,9.0,start+2000,missingKg=true)
+        val original=row.copy(sets=row.sets+missing,target=2)
+        val state=State(book.copy(history=listOf(original)),Local())
+        val next=state.startRepeat(state.workoutHistory().values.single().single())
+        val context=next.trainingContext(requireNotNull(next.local.draft).plan,ex,2,row.day)
+        val defaults=context.defaults(row,1,ex.limit)
+        assertTrue(context.copied)
+        assertEquals(missing,defaults.reference)
+        assertNull(defaults.kg)
+        assertEquals(9.0,defaults.reps)
+    }
+
     @Test fun restChangesApplyOnlyToCurrentSet() {
         val state=State(book,Local(draft=Workout(plan,start,listOf(row)),timer=true))
         val end=start+91000

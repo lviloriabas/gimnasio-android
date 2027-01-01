@@ -56,21 +56,40 @@ internal data class TrainingContext(val last:Entry?,val source:String?,val sugge
 // The reference and the progression rule are independent. A previous set may be
 // useful for copying even when there is insufficient evidence to change load.
 internal fun State.trainingContext(plan:Plan,ex:Exercise,target:Int,today:LocalDate):TrainingContext {
-    val named=plan.day.isNotBlank()
-    val visits=if(named) routineHistory(today).firstOrNull { it.routine==plan.routine }
+    val pending=local.pending.mapNotNull { it.session?.let { w -> w.start to w.plan } }.toMap()
+    fun source(start:Long)=logs[start]?.plan ?: pending[start]?.title
+        ?: book.sessionPlans[start]?.title ?: book.sessionTitles[start]
+    val visits=if(plan.day.isNotBlank()) routineHistory(today).firstOrNull { it.routine==plan.routine }
         ?.visits.orEmpty().filter { it.plan.day==plan.day }
-    else history.filter { it.name==ex.name && it.day<=today }.groupBy { it.start }.map { (start,rows) ->
-        val known=logs[start]?.prescription ?: book.sessionPlans[start]
-        val count=rows.singleOrNull()?.target ?: 0
-        RoutineVisit(start,plan.copy(goals=mapOf(ex.name to (known?.goals?.get(ex.name) ?: count))),rows)
-    }.sortedBy { it.start }
-    val sourceTime=local.draft?.repeatFrom
-    val copied=sourceTime?.let { t -> history.lastOrNull { it.start==t && it.name==ex.name } }
+    else history.filter { it.name==ex.name && it.day<=today && source(it.start)=="" }
+        .groupBy { it.start }.map { (start,rows) ->
+            val count=rows.singleOrNull()?.target ?: 0
+            RoutineVisit(start,plan.copy(goals=mapOf(ex.name to count)),rows)
+        }.sortedBy { it.start }
+    val copied=local.draft?.repeatFrom?.let { start ->
+        val rows=history.filter { it.start==start && it.name==ex.name }
+        val sets=rows.flatMap { it.work }
+        if(sets.isEmpty()) null else Entry(ex.name,start,sets,sets.size)
+    }
     val match=visits.asReversed().firstNotNullOfOrNull { v -> v.rows.lastOrNull { it.name==ex.name } }
-    val last=copied ?: match ?: history.lastOrNull { it.name==ex.name }
-    val source=last?.let { logs[it.start]?.plan ?: book.sessionTitles[it.start] }
+    val last=copied ?: match ?: history.lastOrNull { it.name==ex.name && it.day<=today }
     val decision=progression(ex,visits,target,today,local.rules[ex.name] ?: ProgressRule())
-    return TrainingContext(last,source,decision,copied!=null,ex.sheetHint())
+    return TrainingContext(last,last?.let { source(it.start) },decision,copied!=null,ex.sheetHint())
+}
+
+// A repeated set with missing or invalid load must not inherit another set's weight.
+internal data class SetDefaults(val reference:Lift?,val kg:Double?,val reps:Double?)
+internal fun TrainingContext.defaults(row:Entry,index:Int,limit:Double?):SetDefaults {
+    val previous=row.sets.getOrNull(index)
+    val work=last?.work.orEmpty()
+    val reference=work.getOrNull(index)
+    if(previous!=null) return SetDefaults(reference,previous.kg,previous.reps)
+    if(copied && reference!=null)
+        return SetDefaults(reference,reference.takeIf { it.canRepeat(limit) }?.kg,reference.reps)
+    val manual=row.sets.lastOrNull()
+    val kg=manual?.kg ?: suggestion.next.takeUnless { copied }
+        ?: (reference ?: work.lastOrNull())?.takeIf { it.canRepeat(limit) }?.kg
+    return SetDefaults(reference,kg,manual?.reps ?: reference?.reps)
 }
 
 internal fun Measure.validGoal(value:Double)=when(this) {
@@ -79,26 +98,20 @@ internal fun Measure.validGoal(value:Double)=when(this) {
     Measure.MAX,Measure.VOLUME -> value>0 && value<=16_000_000
 }
 
-internal fun Local.withGoal(name:String,metric:Measure,target:Double?):Local {
-    require(target==null || metric.validGoal(target))
-    val rest=goals[name].orEmpty()-metric
-    val values=if(target==null) rest else rest+(metric to target)
-    return copy(goals=if(values.isEmpty()) goals-name else goals+(name to values))
-}
-
 internal fun goalReached(value:Double,goal:Double,lower:Boolean)=if(lower) value<=goal else value>=goal
 
 internal data class Best(val name:String,val metric:Measure,val amount:Double,val previous:Double,val assisted:Boolean)
 
-// Keep the same working-set semantics as the exercise chart. Group duplicate
-// historical rows into one session, including local exercises and unsynced edits.
+// Use the same working sets for goals, records and charts. Imported sessions
+// can have several rows for the same exercise.
+internal fun List<Entry>.progressSession()=ProgressSession(first().start,flatMapIndexed { i,r ->
+    r.sets.mapIndexed { j,set -> IndexedLift(i,j+1,set) }
+})
+
 internal fun personalBests(history:List<Entry>,row:Entry,assisted:Boolean):List<Best> {
-    fun session(rows:List<Entry>)=ProgressSession(rows.first().start,rows.flatMapIndexed { i,r ->
-        r.sets.mapIndexed { j,set -> IndexedLift(i,j+1,set) }
-    })
-    val past=history.filter { it.name==row.name }.groupBy { it.start }.values.map(::session)
+    val past=history.filter { it.name==row.name }.groupBy { it.start }.values.map { it.progressSession() }
     if(past.isEmpty()) return emptyList()
-    val current=session(listOf(row))
+    val current=listOf(row).progressSession()
     return Measure.entries.mapNotNull { metric ->
         val value=current.measure(metric,assisted) ?: return@mapNotNull null
         val values=past.mapNotNull { it.measure(metric,assisted) }

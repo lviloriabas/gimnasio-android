@@ -12,7 +12,7 @@ class PredictiveNavigationTest {
     @Test fun settingsAndDirectLinksReturnToTheirActualSource() {
         val weight=GymRoute(tab=3)
         val settings=weight.copy(panel=1)
-        for(panel in 2..4) {
+        for(panel in listOf(2,3,4,7)) {
             val nested=weight.copy(panel=panel,viaSettings=true)
             assertEquals(settings,nested.parent())
             assertNotEquals(settings.stateKey,nested.stateKey)

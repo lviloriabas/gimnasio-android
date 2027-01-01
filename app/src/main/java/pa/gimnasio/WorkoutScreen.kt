@@ -76,7 +76,7 @@ import kotlinx.coroutines.*
     var name by rememberSaveable { mutableStateOf<String?>(null) }
     val manual=s.local.trainingOrders[p.key()]
     val rows=remember(w,p,manual) {
-        w?.rows ?: p.goals.map { Entry(it.key,0,emptyList(),it.value) }.withOrder(manual.orEmpty())
+        w?.rows ?: s.local.orderedPlan(p).goals.map { Entry(it.key,0,emptyList(),it.value) }
     }
     val alphabetic=s.local.alpha && manual==null && w?.ordered!=true
     val historyByName=remember(s.history) { s.history.groupBy { it.name } }
@@ -138,7 +138,10 @@ import kotlinx.coroutines.*
             Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Heading(ui("Ejercicios","Exercises"),Modifier.weight(1f))
                 val fullOrder=ui.ordered(rows,alphabetic) { it.name }.map { it.name }
-                OrderButton(fullOrder,w!=null) { order ->
+                val resetOrder:(()->Unit)?=if(w!=null || manual==null) null else ({
+                    db.configure { it.copy(trainingOrders=it.trainingOrders-p.key()) }
+                })
+                OrderButton(fullOrder,w!=null,resetOrder) { order ->
                     if(w==null) db.configure { it.applyOrder(p,order,false) }
                     else db.edit { it.applyOrder(p,order,true) }
                 }
@@ -224,7 +227,7 @@ import kotlinx.coroutines.*
             val last=context.last
             fun saveNote(text:String) { db.configure { it.withExerciseNote(r.name,text) } }
             if(w!=null) {
-                SetEditor(r,ex,context,s.history,s.restEnd(),db,w.first ?: opened,note,::saveNote,{ name=null;remove=r.name }) { index,set ->
+                SetEditor(r,ex,context,s.history,s.local.goals[r.name].orEmpty(),s.restEnd(),db,w.first ?: opened,note,::saveNote,{ name=null;remove=r.name }) { index,set ->
                     val lift=set?.copy(openedAt=opened.takeIf { it in 1..set.at } ?: set.at)
                     val edited=w.edit(r.name,index,lift)
                     val changed=if(edited.count==0) edited.copy(start=0) else edited
@@ -238,7 +241,7 @@ import kotlinx.coroutines.*
                     Caption(ui.sets(r.target))
                     Caption(ex.low.toString()+"–"+ex.high+" reps")
                 }
-                RuleButton(ex,db,s.local.rules[ex.name],context)
+                RuleButton(ex,db,context)
                 MovementAndMuscles(ex)
                 if(last!=null) {
                     Heading(ui.date(last.day))
@@ -280,20 +283,17 @@ import kotlinx.coroutines.*
     else Text(elapsed((tick-started).coerceAtLeast(0)/1000),color=colors.primary,style=fonts.labelLarge.copy(fontFeatureSettings="tnum"))
 }
 
-@Composable internal fun SetEditor(row:Entry,ex:Exercise,context:TrainingContext,history:List<Entry>,end:Long,db:Store,started:Long,
+@Composable internal fun SetEditor(row:Entry,ex:Exercise,context:TrainingContext,history:List<Entry>,
+    goals:Map<Measure,Double>,end:Long,db:Store,started:Long,
     note:String,saveNote:(String)->Unit,remove:()->Unit,save:(Int,Lift?)->Unit) {
     val ui=LocalUi.current
     var edit by rememberSaveable(row.sets) { mutableStateOf<Int?>(null) }
     var deleteSet by remember { mutableStateOf(false) }
-    var info by remember { mutableStateOf(false) }
+    var info by rememberSaveable(row.name) { mutableStateOf(false) }
     val index=edit ?: row.sets.size
     val previous=row.sets.getOrNull(index)
     val last=context.last
-    val reference=last?.work?.getOrNull(index)
-    val reuse=reference?.takeIf { it.canRepeat(ex.limit) && context.copied }
-    val proposed=context.suggestion.next.takeUnless { context.copied }
-    val suggestion=previous?.kg ?: reuse?.kg ?: row.sets.lastOrNull()?.kg ?: proposed
-        ?: (reference ?: last?.work?.lastOrNull())?.takeIf { it.canRepeat(ex.limit) }?.kg
+    val (reference,suggestion,reps)=context.defaults(row,index,ex.limit)
     Row(verticalAlignment=Alignment.CenterVertically) {
         Text(ex.name,Modifier.weight(1f),style=if(narrowLayout) fonts.titleMedium else fonts.titleLarge,fontWeight=FontWeight.Bold)
         IconButton(remove) { Icon(Icons.Rounded.DeleteOutline,ui("Quitar ejercicio","Remove exercise")) }
@@ -305,15 +305,18 @@ import kotlinx.coroutines.*
         Caption(ui("Objetivo ","Target ")+ex.low+"–"+ex.high+" reps")
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        RuleButton(ex,db,context.suggestion.rule,context)
-        val source=context.source?.takeIf { it.isNotBlank() }
-        if(last!=null) Caption((source?.let { it+", " } ?: "")+ui.date(last.day),Modifier.weight(1f))
+        RuleButton(ex,db,context)
+        if(last!=null) Column(Modifier.weight(1f),horizontalAlignment=Alignment.End) {
+            context.source?.takeIf { it.isNotBlank() }?.let { Caption(it.muscleLabel()) }
+            Caption(ui.date(last.day))
+        }
     }
     if(row.work.isNotEmpty()) RecordNotice(remember(row,history,ex.assisted) {
         personalBests(history,row,ex.assisted)
     })
     AnimatedVisibility(info) {
         Column {
+            WorkoutGoals(row,ex,goals,db)
             MovementAndMuscles(ex)
             if(last!=null) { Heading(ui.date(last.day));PreviousSets(last) }
         }
@@ -336,16 +339,12 @@ import kotlinx.coroutines.*
         }
     }
     if(index>=ex.maxSets) { Caption(ui("Toca una serie para corregirla.","Tap a set to edit it."));return }
-    key(index,row.sets.size) {
-        val manual=row.sets.lastOrNull()
-        val reps=previous?.reps ?: reuse?.reps ?: manual?.reps ?: reference?.reps
-        key(context.suggestion.rule) {
+    key(index,row.sets.size,context.suggestion.rule) {
         NumberPad(suggestion,reps?.takeIf { it%1==0.0 }?.fmt().orEmpty(),context.suggestion.step,ex.limit,ex.assisted,
             if(edit==null) ui("Guardar serie","Save set") else ui("Corregir","Update"),
             suggested=previous==null,reference=reference,hasNote=true,
             clock={ SetClock(started,end,db) }
         ) { kg,n -> save(index,Lift(kg,n!!,now())) }
-        }
     }
     if(edit!=null) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {

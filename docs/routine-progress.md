@@ -1,4 +1,4 @@
-# Progreso y consejos locales en Gym Tracker 0.5.2
+# Progreso y consejos locales en Gym Tracker
 
 ## De dónde salen las cifras
 
@@ -12,7 +12,7 @@ El inicio de la semana se guarda en Ajustes. Por defecto es lunes. Si se cambia 
 
 Cero significa que faltan series de trabajo identificadas en esa semana. En los registros antiguos, la vista general de Semana y las gráficas individuales siguen incluyendo las series sin etiqueta que no se marcaron como calentamiento. Por eso sus totales pueden diferir.
 
-El desglose muscular usa el catálogo actual. Una contribución de 1 cuenta como directa y una fracción se suma como aporte parcial. Los valores son aproximaciones y se pueden solapar. El total físico de la rutina cuenta cada serie una sola vez.
+En **Progreso**, toca una barra de **Rutina** para ver el [trabajo por músculo](capturas/progreso.png) en orden alfabético. Las series directas cuentan completas. Las indirectas suman la fracción asignada en el catálogo. Una serie puede trabajar varios músculos y solo se cuenta una vez en el total de la rutina.
 
 ## Qué compara el teléfono
 
@@ -20,7 +20,29 @@ Para cada día se contrastan las dos últimas sesiones del mismo plan. Se exige 
 
 Las gráficas siguen el acento del tema. El verde y el rojo indican cambios de rendimiento en sentidos opuestos, con dirección invertida para la asistencia. El peso corporal permanece neutral. Los textos y signos conservan el significado de cada cifra.
 
-Los consejos usan el rango, incremento y límite actuales. Se exige que las series coincidan con la programación actual, cargas uniformes, fechas distintas y un máximo de 28 días desde la última sesión y entre las dos observaciones. El aumento exige además objetivos históricos conocidos y alcanzar el máximo del rango en todas las series de ambas sesiones. La asistencia disminuye al progresar. Se muestra como máximo un consejo por selección. Una sesión sin cambios o un descenso aislado quedan sin consejo. Se prioriza una subida confirmada o una dificultad repetida en el mismo rango. Una sugerencia de añadir una repetición requiere una meta conocida y una mejora en todas las series de al menos dos repeticiones en total. No se cambia la rutina, el teclado ni la hoja de cálculo desde los consejos.
+La tendencia compara el promedio de los primeros días con el de los últimos dentro del período visible. Se necesitan cuatro fechas distintas como mínimo. Se promedian primero las mediciones de un mismo día. Si hay un número impar de fechas, se deja fuera la central. Cuando el promedio inicial es cero, se omite el porcentaje.
+
+## Cómo se decide la siguiente carga
+
+En **Entrenar**, abre un ejercicio y pulsa **Progresión**. Si ya hay una propuesta, toca el peso sugerido para ver el cálculo. Puedes elegir el modo manual o pedir que se cumpla el objetivo durante una, dos o tres sesiones consecutivas. La regla y el incremento se guardan por ejercicio para todas las rutinas. El valor predeterminado es de dos sesiones con el incremento del ejercicio.
+
+La propuesta exige completar todas las series previstas con el mismo peso y alcanzar en cada una el extremo superior del rango de repeticiones. Se compara el mismo día de la misma rutina en fechas distintas. Pueden pasar hasta 28 días desde la última sesión y entre las sesiones que cuentan. En entrenamiento libre solo se usan registros identificados como libres. Las cargas anteriores pueden servir de referencia aunque falten datos para recomendar un cambio.
+
+El incremento se suma al peso o se resta a la asistencia, respetando los límites del equipo. **Cómo se calcula** muestra las sesiones que cuentan. Puedes ajustar la propuesta antes de guardar una serie. El informe de rutina muestra como máximo un consejo. Puede sugerir una repetición más cuando todas las series mejoran y el aumento total es de al menos dos repeticiones.
+
+## Objetivos y récords
+
+Durante la sesión, abre **Detalles del ejercicio** y pulsa **Fijar objetivo**. Puedes fijar una meta por sesión de carga, repeticiones totales, volumen o 1RM estimado. En los ejercicios asistidos se usan las repeticiones y la menor asistencia. Los objetivos se conservan para sesiones futuras y se comparan con las series de trabajo de la sesión en curso.
+
+El aviso de récord compara cada medida con su mejor resultado anterior en todo el historial. Los calentamientos, los empates y la primera marca de cada medida quedan fuera. Si corriges una serie, el aviso se recalcula. Al finalizar puedes revisar todas las marcas superadas antes de guardar.
+
+## Repetir y organizar una sesión
+
+En **Historial**, abre la sesión y pulsa **Repetir entrenamiento**. Se recuperan los ejercicios y las series de trabajo en el orden registrado. Cada serie empieza sin marcar y toma como referencia la correspondiente del entrenamiento elegido. Si falta el peso o supera el límite del equipo, el campo queda vacío. Para repetir otra sesión, antes hay que cerrar la que esté en curso.
+
+En **Entrenar**, usa **Reordenar ejercicios** y arrastra una fila o usa sus botones. Antes de empezar, el orden se guarda para ese día de rutina y se puede restablecer. Durante la sesión, solo afecta a esa sesión.
+
+En **Ajustes**, activa **Mostrar descanso**. Al guardar una serie comienza la cuenta del ejercicio. Toca el tiempo para sumar o restar 15 segundos o saltarte el descanso. El aviso y la vibración son opcionales. Android puede retrasar la notificación con la pantalla apagada si no permite alarmas exactas.
 
 ## Evidencia y límites
 
@@ -30,10 +52,10 @@ Revisión del 31 de diciembre de 2026. Los enlaces de PubMed se abren solo a pet
 - El [ensayo de Plotkin y colaboradores](https://pubmed.ncbi.nlm.nih.gov/36199287/) evaluó progresar en repeticiones o en carga durante ocho semanas de entrenamiento de tren inferior. Ambas opciones fueron viables en ese contexto.
 - El [metaanálisis de Pelland y colaboradores](https://pubmed.ncbi.nlm.nih.gov/41343037/) estudió volumen semanal y trabajo directo e indirecto. La [revisión sobre volumen por sesión](https://pubmed.ncbi.nlm.nih.gov/43155272/) advierte que los coeficientes no son mediciones individuales.
 
-La ventana de 28 días, las dos confirmaciones, el salto del equipo y el límite de un consejo son decisiones prácticas. La app no conoce la técnica, el esfuerzo percibido, las lesiones ni el descanso real. Evita diagnosticar fatiga o inferir estancamiento a partir de dos sesiones.
+La ventana de 28 días, las dos confirmaciones predeterminadas, el salto del equipo y el límite de un consejo son decisiones prácticas. La app no conoce la técnica, el esfuerzo percibido, las lesiones ni el descanso real. Evita diagnosticar fatiga o inferir estancamiento a partir de dos sesiones.
 
 ## Coste y comprobaciones
 
 Se agrupa una vez el historial en segundo plano al entrar en la vista o cambiar sus datos. El filtro reutiliza las sesiones agrupadas. La selección de un intervalo semanal abre su desglose. Los filtros de fechas de las curvas reutilizan los datos ya cargados. Se aprovecha el almacenamiento local existente y el índice SQLite por ejercicio, sin otra tabla de series ni servicio en segundo plano.
 
-Las pruebas de RoutineProgressTest e HistorySetTest cubren planes ambiguos, fechas, metas originales, ejercicios asistidos, límites, semanas vacías, cargas ausentes, series sin tipo, correcciones, copias antiguas y aportes musculares.
+Las pruebas de RoutineProgressTest, HistorySetTest, SessionToolsTest y CoachingTest cubren planes ambiguos, fechas, metas originales, ejercicios asistidos, límites, semanas vacías, cargas ausentes, series sin tipo, correcciones, copias antiguas y aportes musculares.

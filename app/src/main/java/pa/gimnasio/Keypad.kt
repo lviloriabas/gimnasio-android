@@ -209,9 +209,10 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
         if(compact && reference!=null) Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd) { clock() }
     }
     if(suggested) {
+        val shown=reference.takeIf { clock!=null }
         val changed=listOfNotNull(
-            initialKg?.takeIf { it.displayWeight(lb).fmt()!=kg }?.let { units.mass(it) },
-            initialReps?.takeIf { it.isNotEmpty() && it!=reps }?.let { "$it reps" })
+            initialKg?.takeIf { it!=shown?.takeUnless(Lift::missingKg)?.kg && it.displayWeight(lb).fmt()!=kg }?.let { units.mass(it) },
+            initialReps?.takeIf { it.isNotEmpty() && it!=reps && it!=shown?.reps?.fmt() }?.let { "$it reps" })
         if(changed.isNotEmpty()) Caption(ui("Sugerido  ","Suggested  ")+changed.joinToString("   "))
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {

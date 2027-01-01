@@ -33,12 +33,21 @@ internal fun <T> List<T>.moved(from:Int,to:Int):List<T> {
     return toMutableList().apply { add(to,removeAt(from)) }
 }
 
-internal fun List<Entry>.withOrder(order:List<String>):List<Entry> {
+private fun <T> Collection<T>.inExerciseOrder(order:List<String>,name:(T)->String):List<T> {
     val rank=order.withIndex().associate { it.value to it.index }
-    return sortedBy { rank[it.name] ?: Int.MAX_VALUE }
+    return sortedBy { rank[name(it)] ?: Int.MAX_VALUE }
+}
+
+internal fun List<Entry>.withOrder(order:List<String>)=inExerciseOrder(order) { it.name }
+
+internal fun Local.orderedPlan(plan:Plan):Plan {
+    val order=trainingOrders[plan.key()] ?: return plan
+    val names=plan.goals.keys.inExerciseOrder(order) { it }
+    return plan.copy(goals=names.associateWith { plan.goals.getValue(it) })
 }
 
 internal fun Local.applyOrder(plan:Plan,order:List<String>,session:Boolean):Local {
+    if(order.distinct().size!=order.size) return this
     if(session) {
         val w=draft ?: return this
         if(plan.key()!=w.plan.key() || w.rows.map { it.name }.toSet()!=order.toSet()) return this

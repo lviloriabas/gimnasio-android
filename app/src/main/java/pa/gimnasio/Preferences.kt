@@ -5,6 +5,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -39,20 +42,28 @@ fun accentScheme(index:Int,dark:Boolean):ColorScheme {
         surfaceContainerHigh=if(dark) Color(0xFF2C2D31) else Color(0xFFE5E6EB))
 }
 
+@Composable internal fun SettingSwitch(label:String,checked:Boolean,onChange:(Boolean)->Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(checked,role=Role.Switch,onValueChange=onChange)
+        .heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text(label,Modifier.weight(1f))
+        Switch(checked,onCheckedChange=null)
+    }
+}
+
 @Composable fun AccentPicker(l:Local,db:Store) {
     val ui=LocalUi.current
     val names=ui("Jade,Azul,Violeta,Rosa,Ámbar,Grafito","Jade,Blue,Violet,Rose,Amber,Graphite").split(',')
     val system=Build.VERSION.SDK_INT>=31
-    if(system) Row(verticalAlignment=Alignment.CenterVertically) {
-        Text(ui("Colores del celular","Phone colors"),Modifier.weight(1f))
-        Switch(l.dynamic,{ v->db.edit { it.copy(dynamic=v) } })
+    if(system) SettingSwitch(ui("Usar colores del sistema","Use system colors"),l.dynamic) { value ->
+        db.edit { it.copy(dynamic=value) }
     }
     Caption(ui("Color de acento","Accent color"))
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.SpaceBetween) {
+    FlowRow(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.SpaceBetween) {
         accents.forEachIndexed { i,hex ->
             val checked=(!system || !l.dynamic) && i==l.accent
-            Box(Modifier.size(50.dp).clip(CircleShape).clickable { db.edit { it.copy(dynamic=false,accent=i) } }
-                .semantics { contentDescription=names[i];selected=checked },contentAlignment=Alignment.Center) {
+            Box(Modifier.size(48.dp).clip(CircleShape)
+                .selectable(checked,role=Role.RadioButton) { db.edit { it.copy(dynamic=false,accent=i) } }
+                .semantics { contentDescription=names[i] },contentAlignment=Alignment.Center) {
                 Box(Modifier.size(36.dp).background(Color(hex),CircleShape).border(1.dp,Color.White.copy(alpha=.42f),CircleShape),
                     contentAlignment=Alignment.Center) {
                     if(checked) Icon(Icons.Rounded.Check,null,tint=Color.White)

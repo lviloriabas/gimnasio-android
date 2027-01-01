@@ -13,7 +13,7 @@ Los lanzadores piden navegación por gestos al iniciar una instancia temporal de
 | Historial con fecha elegida | Se quita el filtro sin salir del historial. |
 | Editor sin cambios | Se vuelve al listado de origen, conservando la fecha elegida. |
 | Editor con cambios | Con el teclado cerrado, se pide confirmación antes de descartar. |
-| Copias y archivos, Papelera o Sincronización desde Ajustes | Se vuelve a Ajustes. |
+| Copias y archivos, Papelera, Sincronización o Health Connect desde Ajustes | Se vuelve a la misma posición en Ajustes. |
 | Papelera desde Peso o Sincronización desde la barra superior | Se vuelve a la pestaña desde la que se abrió. |
 | Selector de rutina o registro de serie | Se cierra la hoja inferior. El entrenamiento sigue abierto. |
 

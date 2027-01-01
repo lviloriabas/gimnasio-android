@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -19,6 +20,8 @@ import java.time.LocalDate
 import kotlinx.coroutines.*
 
 private fun Ui.visitCount(n:Int)=if(n==1) this("1 sesión","1 workout") else this("$n sesiones","$n workouts")
+
+internal fun <T> Ui.musclesByName(groups:Map<String,T>)=ordered(groups.entries.toList(),true) { name(it.key) }
 
 @Composable internal fun RoutineReport(state:State,today:LocalDate,openExercise:(String)->Unit) {
     val ui=LocalUi.current
@@ -90,9 +93,7 @@ private fun Ui.visitCount(n:Int)=if(n==1) this("1 sesión","1 workout") else thi
             }
             if(report.weeks.isEmpty()) {
                 item {
-                    Heading(ui("Aún no hay sesiones para esta selección","No workouts for this selection yet"))
-                    Caption(ui("Aquí verás los entrenamientos guardados con su rutina. Puedes consultar los demás en Ejercicio.",
-                        "Workouts saved with this routine appear here. Other records are available under Exercise."))
+                    Caption(ui("No hay sesiones para esta selección.","No workouts for this selection."))
                 }
             } else {
                 item { key(selected) { WeeklyBars(report.weeks,today,period) { period=it } } }
@@ -107,8 +108,8 @@ private fun Ui.visitCount(n:Int)=if(n==1) this("1 sesión","1 workout") else thi
                 item {
                     Gap(20)
                     Heading(ui("Cambio de repeticiones","Rep changes"))
-                    Caption(ui("Últimas dos sesiones con la misma carga y series.",
-                        "Last two workouts with matching loads and sets."))
+                    Caption(ui("Últimas dos sesiones con el mismo peso y las mismas series.",
+                        "Last two workouts with matching loads and set counts."))
                     Gap(6)
                 }
                 items(comparable) { change ->
@@ -116,7 +117,10 @@ private fun Ui.visitCount(n:Int)=if(n==1) this("1 sesión","1 workout") else thi
                         .heightIn(min=60.dp).padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(change.exercise.name,style=fonts.bodyLarge)
-                            Caption(change.day.muscleLabel()+", "+ui.date(change.latest.day))
+                            FlowRow(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                                if(selected==null) Caption(change.day.muscleLabel())
+                                Caption(ui.date(change.latest.day))
+                            }
                         }
                         change.delta?.let {
                             Text(ui.totalReps(it.toDouble(),true),style=fonts.labelLarge,
@@ -127,6 +131,56 @@ private fun Ui.visitCount(n:Int)=if(n==1) this("1 sesión","1 workout") else thi
                 }
             }
         }
+    }
+}
+
+@Composable private fun MuscleBreakdown(week:TrainingWeek,today:LocalDate) {
+    val ui=LocalUi.current
+    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        Text(ui("Trabajo por músculo","Work by muscle"),Modifier.semantics { heading() },
+            style=fonts.titleLarge,fontWeight=FontWeight.Bold)
+        Caption(ui.interval(week.from,minOf(today,week.start.plusDays(6))))
+    }
+    Text(ui.sets(week.sets)+ui(" en "," in ")+ui.visitCount(week.sessions),style=fonts.titleMedium)
+    if(week.muscles.isEmpty()) {
+        Caption(ui("Sin series asignadas a músculos.","No sets assigned to muscles."))
+        return
+    }
+    // Fractional volume, Pelland 2026, PMID 41343037.
+    if(week.muscles.values.any { it.indirect>0 }) {
+        Caption(ui("Cada serie indirecta cuenta solo en parte.",
+            "Indirect sets count as partial sets."))
+    }
+    val groups=remember(week.muscles,ui) { ui.musclesByName(week.muscles) }
+    val peak=week.muscles.values.maxOf { it.total }
+    val direct=dataColors.plot
+    val indirect=direct.copy(alpha=.40f)
+    val columns=if(narrowLayout) 1 else 2
+    for((name,work) in groups) {
+        Column(Modifier.fillMaxWidth().semantics(mergeDescendants=true) {},
+            verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Text(ui.name(name),Modifier.weight(1f),style=fonts.titleMedium,fontWeight=FontWeight.SemiBold)
+                Text(ui.number(work.total.fmt()),style=fonts.titleMedium,fontWeight=FontWeight.Bold)
+            }
+            Row(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(colors.surfaceContainerHigh)) {
+                if(work.direct>0) Spacer(Modifier.weight(work.direct.toFloat()).fillMaxHeight().background(direct))
+                if(work.indirect>0) Spacer(Modifier.weight(work.indirect.toFloat()).fillMaxHeight().background(indirect))
+                if(work.total<peak) Spacer(Modifier.weight((peak-work.total).toFloat()))
+            }
+            FlowRow(Modifier.fillMaxWidth(),maxItemsInEachRow=columns,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                SeriesCount(ui("Directas","Direct"),work.direct.toString(),direct,Modifier.weight(1f))
+                SeriesCount(ui("Indirectas","Indirect"),ui.number(work.indirect.fmt()),indirect,Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable private fun SeriesCount(label:String,value:String,ink:Color,modifier:Modifier) {
+    Row(modifier,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        Spacer(Modifier.size(10.dp).background(ink,RoundedCornerShape(3.dp)))
+        Text(label,Modifier.weight(1f,fill=false),style=fonts.bodyLarge,color=colors.onSurfaceVariant)
+        Text(value,style=fonts.titleMedium,fontWeight=FontWeight.SemiBold)
     }
 }
 
@@ -141,33 +195,7 @@ private fun Ui.visitCount(n:Int)=if(n==1) this("1 sesión","1 workout") else thi
     val span=ui.interval(visible.first().from,minOf(today,visible.last().start.plusDays(6)))
     var detail by remember(weeks) { mutableStateOf<TrainingWeek?>(null) }
     detail?.let { focus ->
-        Sheet({detail=null}) {
-            Heading(ui("Trabajo por músculo","Work by muscle"))
-            Caption(ui.interval(focus.from,minOf(today,focus.start.plusDays(6)))+", "+ui.visitCount(focus.sessions))
-            Heading(ui.sets(focus.sets)+ui(" de trabajo"," of work"))
-            if(focus.muscles.isEmpty()) Caption(ui("Sin series asignadas a músculos.","No sets assigned to muscles."))
-            else {
-                Caption(ui("Series directas y aportes parciales estimados según el catálogo. Una serie puede trabajar varios músculos.",
-                    "Direct sets and estimated partial contributions from the catalog. A set can train several muscles."))
-                val peakWork=focus.muscles.values.maxOfOrNull { it.total } ?: 1.0
-                for((name,work) in focus.muscles.entries.sortedByDescending { it.value.total }) {
-                    val number=work.total.fmt().let { ui.number(it) }
-                    Column {
-                        DataRow(ui.name(name),number)
-                        Gap(4)
-                        Row(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(colors.surfaceContainerHigh)) {
-                            if(work.direct>0) Box(Modifier.weight(work.direct.toFloat()).fillMaxHeight().background(dataColors.plot))
-                            if(work.indirect>0) Box(Modifier.weight(work.indirect.toFloat()).fillMaxHeight().background(dataColors.plot.copy(alpha=.40f)))
-                            if(work.total<peakWork) Spacer(Modifier.weight((peakWork-work.total).toFloat()))
-                        }
-                        val partial=work.indirect.fmt().let { ui.number(it) }
-                        Text(ui("Directas ${work.direct}, aporte indirecto $partial","Direct ${work.direct}, indirect contribution $partial"),
-                            style=fonts.bodySmall,color=colors.onSurfaceVariant)
-                    }
-                }
-                // Fractional volume, Pelland 2026, PMID 41343037.
-            }
-        }
+        Sheet({detail=null}) { MuscleBreakdown(focus,today) }
     }
     Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainer) {
         Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)) {
@@ -188,7 +216,7 @@ private fun Ui.visitCount(n:Int)=if(n==1) this("1 sesión","1 workout") else thi
                 visible.forEach { week ->
                     val finish=minOf(week.start.plusDays(6),today)
                     val (days,month)=ui.weekLabel(week.from,finish)
-                    val description=ui.interval(week.from,finish)+", "+ui.sets(week.sets)+", "+ui.visitCount(week.sessions)
+                    val description=ui.interval(week.from,finish)+". "+ui.sets(week.sets)+ui(" en "," in ")+ui.visitCount(week.sessions)
                     val click=if(week.sessions==0) Modifier else Modifier.clickable(role=Role.Button,
                         onClickLabel=ui("Ver trabajo por músculo","Show work by muscle")) { detail=week }
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).then(click)
@@ -218,23 +246,23 @@ private fun MovementChange.message(ui:Ui):String {
     val reps=work.sumOf { it.reps.toInt() }
     val current=work.first().kg
     val weight=ui.mass(current)+if(exercise.assisted) ui(" de ayuda"," assistance") else ""
-    val hold=if(current==0.0) ui("Mantén la carga","Keep the load") else ui("Mantén $weight","Keep $weight")
+    val same=if(current==0.0) ui("con el mismo peso","at the same load") else ui("con $weight","at $weight")
     val load=next?.let { ui.mass(it) }
     return when(cue) {
-        Cue.INCREASE -> if(exercise.assisted) ui("Si mantienes la técnica, prueba con $load de ayuda.",
-            "If form holds, try $load of assistance.") else ui("Prueba $load si puedes mantener la técnica.",
+        Cue.INCREASE -> if(exercise.assisted) ui("Prueba $load de ayuda sin perder la técnica.",
+            "If form holds, try $load of assistance.") else ui("Prueba $load sin perder la técnica.",
             "Try $load if your form holds.")
-        Cue.RANGE -> ui("Ajusta la carga para lograr $low reps con buena técnica.",
-            "Adjust the load to reach $low reps with good form.")
+        Cue.RANGE -> ui("Busca un peso que te permita hacer $low reps.",
+            "Pick a load you can manage for $low reps.")
         Cue.REPEAT -> {
             val short=work.indices.first { work[it].reps<low && prior!!.work[it].reps<low }+1
-            ui("Intenta llegar a $low reps en la serie $short con buena técnica.",
-                "Aim for $low reps with good form in set $short.")
+            ui("Intenta hacer $low reps en la serie $short.",
+                "Aim for $low reps in set $short.")
         }
-        Cue.REPS -> ui("$hold e intenta pasar de $reps a ${reps+1} reps en total.",
-            "$hold and aim for ${reps+1} total reps, up from $reps.")
-        Cue.CONFIRM -> ui("$hold. Confirma $high reps por serie con buena técnica.",
-            "$hold. Confirm $high reps per set with good form.")
+        Cue.REPS -> ui("Intenta hacer ${reps+1} reps en total $same.",
+            "Aim for ${reps+1} total reps $same.")
+        Cue.CONFIRM -> ui("Repite $high reps por serie $same.",
+            "Repeat $high reps per set $same.")
         null -> ""
     }
 }
@@ -263,7 +291,7 @@ private fun MovementChange.message(ui:Ui):String {
         DataRow(ui("Carga","Load"),weight)
         DataRow(ui("Objetivo por serie","Target per set"),"${ex.low}–${ex.high} reps")
         (tip.prescription?.evidence ?: listOfNotNull(tip.prior,tip.latest)).forEach { row ->
-            DataRow(ui.date(row.day),row.work.joinToString(", ") { it.reps.fmt() }+" reps")
+            DataRow(ui.date(row.day),row.work.joinToString("  ") { it.reps.fmt() }+" reps")
         }
         TextButton({logic=!logic}) {
             Text(ui("Cómo se calcula","How it works"))
@@ -273,16 +301,16 @@ private fun MovementChange.message(ui:Ui):String {
             // ACSM 2026, PMID 41843416. Plotkin 2022, PMID 36199287.
             Caption(when(tip.cue) {
                 Cue.INCREASE -> requireNotNull(tip.prescription).explanation(ex,ui)
-                Cue.REPS -> ui("Mejoraste todas las series. Suma una repetición al total de la última sesión.",
-                    "All sets improved. Add one rep to your last total.")
+                Cue.REPS -> ui("Mejoraste en todas las series.",
+                    "You improved on every set.")
                 Cue.RANGE -> ui("Todas las series quedaron por debajo de ${ex.low} reps en ambas sesiones.",
                     "All sets were below ${ex.low} reps in both workouts.")
                 Cue.REPEAT -> ui("La misma serie quedó por debajo de ${ex.low} reps dos veces.",
                     "The same set fell below ${ex.low} reps twice.")
-                else -> ui("Alcanzaste el máximo dos veces. Falta confirmar cuántas series estaban previstas.",
-                    "You reached the top twice. The planned set count is unknown.")
+                else -> ui("Llegaste al máximo dos veces. Faltan las series previstas.",
+                    "You hit the top twice. The planned set count is unknown.")
             })
         }
-        Action(ui("Ver progreso del ejercicio","View exercise progress")) { explain=false; openExercise(ex.name) }
+        Action(ui("Ver ejercicio","View exercise")) { explain=false; openExercise(ex.name) }
     }
 }

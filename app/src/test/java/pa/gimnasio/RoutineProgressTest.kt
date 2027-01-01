@@ -39,6 +39,18 @@ class RoutineProgressTest {
         assertEquals(MuscleWork(0,1.0),week.muscles["Tríceps"])
         assertTrue(s.report().weeks.dropLast(1).all { it.sets==0 && it.muscles.isEmpty() })
     }
+    @Test fun muscleBreakdownUsesDisplayedNamesAndKeepsBothTypesOfWork() {
+        val work=mapOf("Pecho" to MuscleWork(7), "Espalda" to MuscleWork(4),
+            "Bíceps" to MuscleWork(2,1.5), "Deltoide lateral" to MuscleWork(0,2.5))
+        val es=Ui()
+        val en=Ui(english=true)
+        val spanish=es.musclesByName(work)
+        assertEquals(listOf("Bíceps","Deltoides laterales","Espalda","Pecho"),spanish.map { es.name(it.key) })
+        assertEquals(listOf("Back","Biceps","Chest","Side delts"),en.musclesByName(work).map { en.name(it.key) })
+        assertEquals(MuscleWork(2,1.5),spanish.first().value)
+        assertEquals("3,5",es.number(spanish.first().value.total.fmt()))
+        assertEquals(7.0,spanish.maxOf { it.value.total },0.0)
+    }
     @Test fun twoComparableSessionsRespectEquipmentAndAssistance() {
         fun check(x:Exercise)=state(listOf(row(past),row(t)),exercise=x).report()
         assertEquals(22.5,check(ex).tips.single().next!!,0.0)

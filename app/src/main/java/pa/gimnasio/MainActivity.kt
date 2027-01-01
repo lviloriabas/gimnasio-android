@@ -260,8 +260,6 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
             2 -> ui("Sincronización","Sync")
             3 -> ui("Copias y archivos","Backups and files")
             4 -> ui("Papelera","Trash")
-            5 -> ui("Apariencia","Appearance")
-            6 -> ui("Idioma y formatos","Language and formats")
             7 -> "Health Connect"
             else -> pages[page]
         }

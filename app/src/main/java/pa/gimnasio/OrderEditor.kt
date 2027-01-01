@@ -15,7 +15,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
-@Composable internal fun OrderButton(names:List<String>,session:Boolean=false,save:(List<String>)->Unit) {
+@Composable internal fun OrderButton(names:List<String>,session:Boolean=false,reset:(()->Unit)?=null,save:(List<String>)->Unit) {
     if(names.size<2) return
     val ui=LocalUi.current
     var open by rememberSaveable { mutableStateOf(false) }
@@ -23,14 +23,14 @@ import kotlinx.coroutines.launch
         Icon(Icons.Rounded.Reorder,ui("Reordenar ejercicios","Reorder exercises"),tint=colors.primary)
     }
     if(open) key(names) {
-        OrderEditor(names,session,{open=false}) { save(it);open=false }
+        OrderEditor(names,session,reset,{open=false}) { save(it);open=false }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun OrderEditor(names:List<String>,session:Boolean,close:()->Unit,save:(List<String>)->Unit) {
+@Composable private fun OrderEditor(names:List<String>,session:Boolean,reset:(()->Unit)?,close:()->Unit,save:(List<String>)->Unit) {
     val ui=LocalUi.current
-    var order by rememberSaveable { mutableStateOf(ArrayList(names)) }
+    var order by rememberSaveable { mutableStateOf(names.toList()) }
     val list=rememberLazyListState()
     val scope=rememberCoroutineScope()
     var dragging by remember { mutableStateOf<String?>(null) }
@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
         val from=order.indexOf(name)
         val to=from+delta
         if(to !in order.indices || from<0) return
-        order=ArrayList(order.moved(from,to))
+        order=order.moved(from,to)
         val visible=list.layoutInfo.visibleItemsInfo
         if(visible.none { it.index==to }) scope.launch { list.scrollToItem((to-1).coerceAtLeast(0)) }
     }
@@ -75,6 +75,9 @@ import kotlinx.coroutines.launch
                         }
                     }
                 }
+            }
+            if(reset!=null) TextButton({reset();close()}) {
+                Text(ui("Restablecer orden","Reset order"))
             }
             Gap(10)
             Action(ui("Guardar orden","Save order")) { save(order.toList()) }

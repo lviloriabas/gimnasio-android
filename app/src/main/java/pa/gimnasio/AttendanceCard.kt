@@ -120,8 +120,8 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
     }
     if(frequencyOpen) Sheet({frequencyOpen=false}) {
         Heading(ui("Frecuencia","Frequency"))
-        Caption(ui("Cada día con entrenamiento o asistencia manual cuenta una vez. ",
-            "Workouts and manual visits count once per day. ")+ui.weekSpan())
+        Caption(ui("Cada día de asistencia cuenta una vez. ",
+            "Each visit counts once per day. ")+ui.weekSpan())
         Column(Modifier.selectableGroup()) {
             for(i in 1..DAILY) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
@@ -135,8 +135,8 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
                 }
             }
         }
-        Caption(ui("Al cambiar la frecuencia se recalculan las rachas de todo el historial.",
-            "Changing the frequency recalculates streaks across your full history."))
+        Caption(ui("Cambiar la frecuencia recalcula todas las rachas.",
+            "Changing frequency recalculates all streaks."))
     }
     if(calendarOpen) Sheet({calendarOpen=false}) {
         VisitCalendar(data,selected,pick?.let(LocalDate::ofEpochDay),mark,
@@ -287,8 +287,8 @@ private fun Ui.periods(n:Int,daily:Boolean)=when {
             }
         }
     } else {
-        Caption(ui("Toca un día para marcar asistencia o ver sus entrenamientos.",
-            "Tap a day to mark a visit or see its workouts."))
+        Caption(ui("Toca un día para ver sesiones o marcar asistencia.",
+            "Tap a day to view workouts or mark a visit."))
     }
     Caption(when(count) {
         0 -> ui("Sin visitas este mes","No visits this month")

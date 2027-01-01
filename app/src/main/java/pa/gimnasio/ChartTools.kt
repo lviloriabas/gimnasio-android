@@ -92,10 +92,23 @@ private fun Ui.intervalParts(a:LocalDate,b:LocalDate,year:Boolean):Pair<String,S
 }
 
 internal fun Ui.historyWeek(start:LocalDate):String {
-    val (first,last)=intervalParts(start,start.plusDays(6),true)
-    // Allow a long heading to wrap between dates, keeping each year with its month.
-    return this("Semana del ","Week of ")+first.replace(' ','\u00a0')+
-        this(" al\u00a0"," to\u00a0")+last.replace(' ','\u00a0')
+    val end=start.plusDays(6)
+    val sameMonth=start.month==end.month
+    val separator=this("-","\u2013")
+    fun date(day:LocalDate,includeYear:Boolean):String {
+        val days=if(sameMonth) "${start.dayOfMonth}$separator${end.dayOfMonth}" else day.dayOfMonth.toString()
+        val month=shortMonth(day)
+        val text=when {
+            !english -> "$days de $month" + if(includeYear) " de ${day.year}" else ""
+            monthFirst -> "$month $days" + if(includeYear) ", ${day.year}" else ""
+            else -> "$days $month" + if(includeYear) " ${day.year}" else ""
+        }
+        return text.replace(' ','\u00a0')
+    }
+    val last=date(end,true)
+    if(sameMonth) return last
+    val first=date(start,start.year!=end.year)
+    return this("Del\u00a0$first al\u00a0$last","$first \u2013 $last")
 }
 
 internal enum class ChartPeriod {

@@ -1,9 +1,36 @@
 package pa.gimnasio
 
+import android.app.DownloadManager
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
 class UpdatesTest {
+    @Test fun opensCompletedDownloadOnResumeWithoutWaitingForAnotherBroadcast() = runBlocking {
+        val signals = Channel<Unit>().apply { close() }
+        awaitSuccessfulDownload(signals) { DownloadManager.STATUS_SUCCESSFUL }
+    }
+
+    @Test fun onlyAcceptsSuccessAfterRecheckingTheDownload() = runBlocking {
+        val signals = Channel<Unit>(Channel.UNLIMITED)
+        repeat(3) { signals.trySend(Unit) }
+        signals.close()
+        val states = listOf(DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING,
+            DownloadManager.STATUS_PAUSED, DownloadManager.STATUS_SUCCESSFUL).iterator()
+        awaitSuccessfulDownload(signals) { states.next() }
+        assertFalse(states.hasNext())
+    }
+
+    @Test fun rejectsMissingAndFailedDownloads() {
+        for (state in listOf(null, DownloadManager.STATUS_FAILED)) {
+            val signals = Channel<Unit>().apply { close() }
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking { awaitSuccessfulDownload(signals) { state } }
+            }
+        }
+    }
+
     private fun release(tag: String) = """
         {"tag_name":"$tag","prerelease":false,"draft":false,"id":123,
          "assets":[{"name":"gym-tracker.apk","state":"uploaded","size":2048,

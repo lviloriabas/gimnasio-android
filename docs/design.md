@@ -61,7 +61,7 @@ El objetivo durante la sesión es registrar una serie con una mano. Al volver a 
 | Historial | ¿Qué hice en esa sesión? | Buscar por ejercicio o abrir la sesión bajo su fecha. Ver de una vez las series, las horas y los intervalos disponibles. |
 | Progreso | ¿Cómo cambia mi rendimiento? | Consultar la tendencia de un ejercicio, el volumen semanal o la participación muscular. |
 | Peso | ¿Cómo cambia mi peso corporal? | Registrar el pesaje y comparar medias de siete días. |
-| Ajustes | ¿Dónde están mis datos? | Revisar pendientes, sincronizar, exportar o recuperar. También reúne idioma, fechas, orden y preferencias. |
+| Ajustes | ¿Cómo adapto la app a mi entrenamiento? | Cambiar la unidad de peso, el orden, el descanso, el tema, el idioma y los formatos en la misma pantalla. En Datos se accede a las copias, la papelera, la sincronización y Health Connect. |
 
 [FitNotes](https://www.fitnotesapp.com/calendar/) ofrece resúmenes recientes, filtros y detalle por sesión. [Hevy](https://help.hevyapp.com/hc/en-us/articles/45794539069591-How-to-Use-the-Workout-Calendar-in-Hevy) permite entrar desde la fecha al entrenamiento. Aquí la lista abre la sesión más reciente, conserva las demás compactas y comparte un solo encabezado numérico cuando hay dos sesiones en una fecha. Cada ejercicio muestra todas sus series en orden al abrir la sesión. La búsqueda filtra ejercicios sin recalcular los totales de la sesión.
 

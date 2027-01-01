@@ -1,16 +1,24 @@
 package pa.gimnasio
 
 import android.app.DownloadManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
-import android.os.Environment
+import android.content.IntentFilter
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.net.HttpURLConnection
@@ -18,6 +26,7 @@ import java.net.URL
 
 private const val REPO = "lviloriabas/gimnasio-android"
 private const val APK = "gym-tracker.apk"
+private const val APK_TYPE = "application/vnd.android.package-archive"
 
 @Serializable
 private data class Release(
@@ -64,21 +73,50 @@ private fun latest(): Update? {
     }
 }
 
-private fun download(context: Context, update: Update, ui: Ui) {
-    val uri = update.url.toUri()
-    // Android 9 requires broad storage access to write directly into Downloads.
-    if (Build.VERSION.SDK_INT < 29) {
-        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-        return
-    }
-    val request = DownloadManager.Request(uri)
+private fun download(context: Context, update: Update): Long {
+    // DownloadManager's cache works without storage permissions, including on Android 9.
+    val request = DownloadManager.Request(update.url.toUri())
         .setTitle("Gym Tracker " + update.version)
-        .setMimeType("application/vnd.android.package-archive")
+        .setMimeType(APK_TYPE)
         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "gym-tracker-${update.version}.apk")
-    context.getSystemService(DownloadManager::class.java).enqueue(request)
-    Toast.makeText(context, ui("Descarga iniciada. Abre la APK en Descargas.",
-        "Download started. Open the APK in Downloads."), Toast.LENGTH_LONG).show()
+    return context.getSystemService(DownloadManager::class.java).enqueue(request)
+}
+
+internal suspend fun awaitSuccessfulDownload(changes: ReceiveChannel<Unit>, status: () -> Int?) {
+    // Check immediately, including when the app returns after the download finished.
+    while (true) {
+        when (status()) {
+            DownloadManager.STATUS_SUCCESSFUL -> return
+            DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED ->
+                changes.receive()
+            else -> error("Download failed or was removed")
+        }
+    }
+}
+
+private suspend fun awaitApk(context: Context, id: Long): Uri = withContext(Dispatchers.IO) {
+    val manager = context.getSystemService(DownloadManager::class.java)
+    val changes = Channel<Unit>(Channel.CONFLATED)
+    val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) == id) changes.trySend(Unit)
+        }
+    }
+    // The system downloader runs under a different UID. Only trust the result of our own query.
+    ContextCompat.registerReceiver(context, receiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+        ContextCompat.RECEIVER_EXPORTED)
+    try {
+        awaitSuccessfulDownload(changes) {
+            manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
+                if (cursor != null && cursor.moveToFirst())
+                    cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                else null
+            }
+        }
+        checkNotNull(manager.getUriForDownloadedFile(id))
+    } finally {
+        context.unregisterReceiver(receiver)
+    }
 }
 
 @Composable
@@ -89,15 +127,41 @@ internal fun rememberUpdateCheck(idle: Boolean): (() -> Unit)? {
     var checked by rememberSaveable { mutableStateOf(false) }
     var offered by rememberSaveable { mutableStateOf<String?>(null) }
     val prefs = remember { context.getSharedPreferences("updates", Context.MODE_PRIVATE) }
+    var pending by remember {
+        mutableStateOf(prefs.getLong("download", -1).takeIf {
+            it >= 0 && prefs.getInt("installed", -1) == BuildConfig.VERSION_CODE
+        })
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     fun notify(message: String) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 
+    LaunchedEffect(pending, lifecycle) {
+        val id = pending ?: return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (pending != id) return@repeatOnLifecycle
+            try {
+                val apk = awaitApk(context, id)
+                context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(apk, APK_TYPE)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                notify(ui("No se pudo abrir la actualización. Vuelve a intentarlo desde Ajustes.",
+                    "Could not open the update. Try again from Settings."))
+            }
+            prefs.edit { remove("download").remove("installed") }
+            pending = null
+        }
+    }
+
     LaunchedEffect(manual, idle && !manual) {
+        if (pending != null) return@LaunchedEffect
         if (!manual && (!idle || checked || System.currentTimeMillis() - prefs.getLong("last",0) in 0L until 86_400_000L))
             return@LaunchedEffect
         try {
             val update = withContext(Dispatchers.IO) { latest() }
-            prefs.edit().putLong("last", System.currentTimeMillis()).apply()
+            prefs.edit { putLong("last", System.currentTimeMillis()) }
             offered = update?.version
             if (manual && update == null) notify(ui("No hay actualizaciones disponibles.","No updates available."))
         } catch (e: CancellationException) {
@@ -112,16 +176,25 @@ internal fun rememberUpdateCheck(idle: Boolean): (() -> Unit)? {
     offered?.let { version ->
         val installed = BuildConfig.VERSION_NAME
         Confirm(ui("Actualización disponible","Update available"),
-            ui("Versión instalada: $installed\nÚltima versión: $version\n\nDescarga la APK de GitHub y ábrela para instalar la actualización.",
-               "Installed version: $installed\nLatest version: $version\n\nDownload the APK from GitHub and open it to install the update."),
+            ui("Versión instalada: $installed\nÚltima versión: $version\n\nAl terminar la descarga, Android te pedirá que confirmes la instalación.",
+               "Installed version: $installed\nLatest version: $version\n\nWhen the download finishes, Android will ask you to confirm the installation."),
             ui("Descargar APK","Download APK"), { offered = null }, ui("Más tarde","Later")) {
             try {
-                download(context, Update(version), ui)
+                val id = download(context, Update(version))
+                prefs.edit {
+                    putLong("download", id)
+                    putInt("installed", BuildConfig.VERSION_CODE)
+                }
+                pending = id
+                notify(ui("Descargando la actualización…","Downloading update…"))
             } catch (_: Exception) {
                 notify(ui("No se pudo iniciar la descarga. Vuelve a intentarlo desde Ajustes.",
                     "Could not start the download. Try again from Settings."))
             }
         }
     }
-    return if (manual) null else ({ manual = true })
+    return if (manual) null else ({
+        if (pending == null) manual = true
+        else notify(ui("La actualización se está descargando.","The update is downloading."))
+    })
 }

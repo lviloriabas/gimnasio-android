@@ -144,14 +144,17 @@ fun Plan.focus()=if(day.startsWith("Día ") && day.contains("("))
     val ui=LocalUi.current
     val existing=s.local.programs.find { it.name==source }
     val initial=remember(source) {
-        val days=s.plans().filter { it.routine==source }.map { it.copy(day=it.title.muscleLabel()) }
+        val days=s.plans().filter { it.routine==source }.map { s.local.orderedPlan(it) }
         when {
-            existing!=null -> existing.copy(name=s.local.routineName(existing.name,ui))
-            days.isNotEmpty() -> Program(s.local.routineName(source,ui)+ui(" (copia)"," (copy)"),days)
+            existing!=null -> existing.copy(name=s.local.routineName(existing.name,ui),days=days)
+            days.isNotEmpty() -> Program(s.local.routineName(source,ui)+ui(" (copia)"," (copy)"),
+                days.map { it.copy(day=it.title.muscleLabel()) })
             else -> Program(days=listOf(Plan("","",emptyMap())))
         }
     }
-    var json by rememberSaveable(source) { mutableStateOf(codec.encodeToString(initial)) }
+    // Map equality ignores the order of exercises. Compare the serialized editor state.
+    val original=remember(initial) { codec.encodeToString(initial) }
+    var json by rememberSaveable(source) { mutableStateOf(original) }
     val program=remember(json) { codec.decodeFromString<Program>(json) }
     var adding by rememberSaveable { mutableIntStateOf(-1) }
     var discard by rememberSaveable { mutableStateOf(false) }
@@ -161,8 +164,8 @@ fun Plan.focus()=if(day.startsWith("Día ") && day.contains("("))
     val duplicate=s.plans().any { it.routine!=existing?.name && (it.routine.equals(name,true) || s.local.routineName(it.routine,ui).equals(name,true)) }
     val ready=Program(name,program.days.map { it.copy(day=it.day.trim(),routine=name) })
     val repeated=ready.days.distinctBy { it.day.lowercase() }.size!=ready.days.size
-    fun leave() { if(program==initial) close() else discard=true }
-    BackHandler(enabled=active && program!=initial) { leave() }
+    fun leave() { if(json==original) close() else discard=true }
+    BackHandler(enabled=active && json!=original) { leave() }
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp).imePadding()) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text(if(existing==null) ui("Nueva rutina","New routine") else ui("Editar rutina","Edit routine"),Modifier.weight(1f),style=fonts.headlineSmall,fontWeight=FontWeight.Bold)
@@ -175,7 +178,7 @@ fun Plan.focus()=if(day.startsWith("Día ") && day.contains("("))
                 Gap(8)
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
-                        NameField(d.day,ui("Entrenamiento, por ejemplo Torso","Workout, e.g. Upper body")) { change(i,d.copy(day=it)) }
+                        NameField(d.day,ui("Nombre del entrenamiento","Workout name")) { change(i,d.copy(day=it)) }
                     }
                     OrderButton(d.goals.keys.toList()) { order ->
                         change(i,d.copy(goals=order.associateWith { d.goals.getValue(it) }))
@@ -206,7 +209,9 @@ fun Plan.focus()=if(day.startsWith("Día ") && day.contains("("))
             FilledTonalButton({update(program.copy(days=program.days+Plan("","",emptyMap())))},Modifier.fillMaxWidth()) {
                 Text(ui("Añadir entrenamiento","Add workout"))
             }
-            Caption(ui("Pon nombre a cada entrenamiento y añade al menos un ejercicio.","Name each workout and add at least one exercise."))
+            if(program.days.any { it.goals.isEmpty() }) {
+                Caption(ui("Añade un ejercicio a cada entrenamiento.","Add an exercise to each workout."))
+            }
             Gap()
         }
         Action(ui("Guardar rutina","Save routine"),!duplicate && ready.valid(s.visible)) {

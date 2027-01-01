@@ -142,13 +142,26 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
         }
         replace=false
     }
+    fun switchUnit() {
+        val next=!lb
+        // A tap after the decimal separator still converts the whole number.
+        val amount=weight ?: inputWeight(kg.removeSuffix("."),lb,body)
+        if(kg.isEmpty() || amount!=null) {
+            exact=amount
+            kg=amount?.displayWeight(next)?.fmt().orEmpty()
+            replace=true
+        }
+        lb=next
+        editingKg=true
+    }
+
     @Composable fun Readout(value:String,label:String,isKg:Boolean,modifier:Modifier) {
         val active=isKg==editingKg
         val tint by animateColorAsState(if(active && !body) colors.onPrimaryContainer else colors.onSurface,label="Dato activo")
         val fill by animateColorAsState(if(active && !body) colors.primaryContainer else Color.Transparent,label="Input focus")
         Column(modifier.clip(RoundedCornerShape(24.dp)).background(fill).semantics {
             selected=active
-        }.clickable { editingKg=isKg;replace=true }.padding(horizontal=6.dp,vertical=6.dp),
+        }.clickable { editingKg=isKg;replace=true }.padding(start=6.dp,end=6.dp,top=4.dp),
             horizontalAlignment=Alignment.CenterHorizontally) {
             val typed=ui.number(value)
             val padded=if(isKg && value.isNotEmpty()) decimal(value)?.let { ui.number(it.kgText()) } ?: typed else typed.ifEmpty { "—" }
@@ -163,13 +176,23 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
                     style=fonts.displaySmall.copy(color=tint,fontWeight=FontWeight.Bold,fontFeatureSettings="tnum"),
                     autoSize=androidx.compose.foundation.text.TextAutoSize.StepBased(20.sp,if(short) 38.sp else 44.sp,1.sp))
             }
-            Text(label,style=fonts.labelLarge,color=tint)
-            Gap(4)
-            Box(Modifier.width(38.dp).height(3.dp).background(if(active) tint else Color.Transparent,CircleShape))
+            val switch=if(isKg) {
+                val target=if(lb) "kg" else "lb"
+                Modifier.clip(RoundedCornerShape(16.dp)).clickable(
+                    role=Role.Button,onClickLabel=ui("Cambiar a $target","Switch to $target"),onClick=::switchUnit)
+            } else Modifier
+            Column(switch.widthIn(min=76.dp).heightIn(min=48.dp).padding(horizontal=6.dp),
+                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                    Text(label,Modifier.weight(1f,fill=false),style=fonts.labelLarge,color=tint,textAlign=TextAlign.Center)
+                    if(isKg) Icon(Icons.Rounded.SwapHoriz,null,Modifier.size(18.dp),tint=tint)
+                }
+                Gap(4)
+                Box(Modifier.width(38.dp).height(3.dp).background(if(active) tint else Color.Transparent,CircleShape))
+            }
         }
     }
-    val clockByUnits=clock!=null && reference==null && windowHeight<730.dp
-    if(clock!=null && !clockByUnits) {
+    if(clock!=null) {
         val compact=narrowLayout && !short
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -189,24 +212,6 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
             if(!compact || reference==null) clock()
         }
         if(compact && reference!=null) Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd) { clock() }
-    }
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-        horizontalArrangement=if(clockByUnits) Arrangement.SpaceBetween else Arrangement.Center) {
-        Box(Modifier.width(152.dp)) {
-            Choices(listOf("kg","lb"),if(lb) 1 else 0,fitLabels=true) { i ->
-                val next=i==1
-                if(kg.isEmpty() || weight!=null) {
-                    exact=weight
-                    kg=weight?.displayWeight(next)?.fmt().orEmpty()
-                    lb=next
-                    replace=true
-                } else {
-                    lb=next
-                }
-                editingKg=true
-            }
-        }
-        if(clockByUnits) clock?.invoke()
     }
     if(suggested) {
         val changed=listOfNotNull(

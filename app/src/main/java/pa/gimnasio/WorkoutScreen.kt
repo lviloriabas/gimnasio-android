@@ -193,7 +193,9 @@ import kotlinx.coroutines.*
             ui("Quitar","Remove"),{remove=null}) { db.edit { it.copy(draft=it.draft?.without(key)) } }
     }
     if(choose) ProgramPicker(s,db,{choose=false},{choose=false;create(it)})
-    rows.find { it.name==name }?.let { r ->
+    val r=rows.find { it.name==name } ?: return
+    // Recalculate the sheet height when the preview turns into the set editor.
+    key(r.name,w!=null) {
         val note=s.local.exerciseNotes[r.name].orEmpty()
         val height=with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
         Sheet({name=null},compact=w!=null && height<730.dp) {

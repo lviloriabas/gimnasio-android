@@ -10,6 +10,19 @@ class SessionToolsTest {
     private val row=Entry(ex.name,start,listOf(Lift(20.0,12,start+1000)),1)
     private val book=Book("","",listOf(plan),mapOf(ex.name to ex),listOf(row),emptyList(),emptyList())
 
+    @Test fun sessionGroupsFollowGoalTimeAndReturnEditedRowsToTheirOriginalPosition() {
+        fun entry(name:String,vararg times:Long)=Entry(name,start,times.map { Lift(20.0,10,start+it) },2)
+        val rows=listOf(entry("Remo",10),entry("Aperturas",20,60),entry("Press",30,40,80),entry("Fondos"))
+        val sections=rows.exerciseSections()
+        assertEquals(listOf("Remo","Fondos"),sections.remaining.map { it.name })
+        assertEquals(listOf("Press","Aperturas"),sections.completed.map { it.name })
+        val revised=rows.map { if(it.name=="Press") entry("Press",30) else it }.exerciseSections()
+        assertEquals(listOf("Remo","Press","Fondos"),revised.remaining.map { it.name })
+        assertEquals("Aperturas",revised.completed.single().name)
+        assertTrue(Workout(plan,start,rows).clear().rows.exerciseSections().completed.isEmpty())
+        assertTrue(sections.completed.exerciseSections().remaining.isEmpty())
+    }
+
     @Test fun repeatStartsBlankAndKeepsReference() {
         val state=State(book,Local())
         val session=state.workoutHistory().values.single().single()

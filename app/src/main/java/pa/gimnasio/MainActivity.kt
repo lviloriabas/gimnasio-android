@@ -40,37 +40,39 @@ class MainActivity:ComponentActivity() {
         super.onCreate(savedInstanceState)
         if(savedInstanceState==null) request=intent.getLongExtra("opened",0)
         enableEdgeToEdge()
+        var loadingPreferences by mutableStateOf<Local?>(null)
         var loaded by mutableStateOf<Store?>(null)
         lifecycleScope.launch {
-            val store=withContext(Dispatchers.IO) { Store.get(applicationContext) }
+            val store=withContext(Dispatchers.IO) {
+                Store.get(applicationContext) { loadingPreferences=it }
+            }
             loaded=store
+            loadingPreferences=null
             store.enqueue()
             launch { syncWeights(store) }
         }
         setContent {
             val db=loaded
-            if(db==null) {
-                val theme=if(isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
-                MaterialTheme(colorScheme=theme) {
+            val s=db?.state?.collectAsStateWithLifecycle()?.value
+            val local=s?.local ?: loadingPreferences ?: return@setContent
+            val dark=when(local.theme) { 1->false; 2->true; else->isSystemInDarkTheme() }
+            DisposableEffect(dark) {
+                val bars=if(dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0,0)
+                enableEdgeToEdge(bars,bars)
+                if(Build.VERSION.SDK_INT>=29) window.isNavigationBarContrastEnforced=false
+                onDispose { }
+            }
+            val scheme=when {
+                Build.VERSION.SDK_INT>=31 && local.dynamic ->
+                    if(dark) dynamicDarkColorScheme(this@MainActivity) else dynamicLightColorScheme(this@MainActivity)
+                else -> accentScheme(local.accent,dark)
+            }
+            MaterialTheme(colorScheme=scheme,typography=gymTypography,shapes=Shapes(small=RoundedCornerShape(20.dp),medium=RoundedCornerShape(24.dp),large=RoundedCornerShape(30.dp))) {
+                if(db==null || s==null) {
                     Surface(Modifier.fillMaxSize()) {
-                        Box(contentAlignment=Alignment.Center) { CircularProgressIndicator() }
+                        Box(contentAlignment=Alignment.Center) { CircularProgressIndicator(color=colors.primary) }
                     }
-                }
-            } else {
-                val s by db.state.collectAsStateWithLifecycle()
-                val dark=when(s.local.theme) { 1->false; 2->true; else->isSystemInDarkTheme() }
-                DisposableEffect(dark) {
-                    val bars=if(dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0,0)
-                    enableEdgeToEdge(bars,bars)
-                    if(Build.VERSION.SDK_INT>=29) window.isNavigationBarContrastEnforced=false
-                    onDispose { }
-                }
-                val scheme=when {
-                    Build.VERSION.SDK_INT>=31 && s.local.dynamic ->
-                        if(dark) dynamicDarkColorScheme(this@MainActivity) else dynamicLightColorScheme(this@MainActivity)
-                    else -> accentScheme(s.local.accent,dark)
-                }
-                MaterialTheme(colorScheme=scheme,typography=gymTypography,shapes=Shapes(small=RoundedCornerShape(20.dp),medium=RoundedCornerShape(24.dp),large=RoundedCornerShape(30.dp))) {
+                } else {
                     val ui=remember(s.local.english,s.local.monthFirst,s.local.sundayFirst,s.local.pounds,s.local.decimalPoint) {
                         s.local.displayUi()
                     }

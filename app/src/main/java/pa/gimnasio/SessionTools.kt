@@ -38,6 +38,14 @@ private fun <T> Collection<T>.inExerciseOrder(order:List<String>,name:(T)->Strin
     return sortedBy { rank[name(it)] ?: Int.MAX_VALUE }
 }
 
+internal data class ExerciseSections(val remaining:List<Entry>,val completed:List<Entry>)
+
+internal fun List<Entry>.exerciseSections():ExerciseSections {
+    val (remaining,completed)=partition { it.sets.size<it.target }
+    // Extra sets must not move an exercise that already reached its goal.
+    return ExerciseSections(remaining,completed.sortedBy { it.sets[it.target-1].at })
+}
+
 internal fun List<Entry>.withOrder(order:List<String>)=inExerciseOrder(order) { it.name }
 
 internal fun Local.orderedPlan(plan:Plan):Plan {

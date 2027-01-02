@@ -57,11 +57,11 @@ data class State(val book:Book,val local:Local,val logs:Map<Long,SessionLog> = e
     val weights by lazy { book.weights.withWeightChanges(local.pending) }
     val visible by lazy { book.copy(history=history,weights=weights,catalog=catalog) }
 }
-class Store private constructor(val context:Application):SQLiteOpenHelper(context,"gimnasio.db",null,2) {
+class Store private constructor(val context:Application,onPreferences:(Local)->Unit):SQLiteOpenHelper(context,"gimnasio.db",null,2) {
     companion object {
         @Volatile private var cached:Store?=null
-        fun get(context:Context):Store=cached ?: synchronized(this) {
-            cached ?: Store(context.applicationContext as Application).also { cached=it }
+        fun get(context:Context,onPreferences:(Local)->Unit={}):Store=cached ?: synchronized(this) {
+            cached ?: Store(context.applicationContext as Application,onPreferences).also { cached=it }
         }
     }
     override fun onCreate(db:SQLiteDatabase) {
@@ -83,9 +83,13 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
         sourceStamp=CopyDigest().apply { field(raw) }.finish()
         return parseBook(codec.parseToJsonElement(raw).jsonObject)
     }
-    val state=MutableStateFlow(State(read("book")?.let { codec.decodeFromString<Book>(it) } ?: initial(),
-        read("local")?.let { codec.decodeFromString<Local>(it) } ?: Local(),
-        read("logs")?.let { codec.decodeFromString<Map<Long,SessionLog>>(it) } ?: emptyMap()))
+    val state=MutableStateFlow(run {
+        // The loading indicator needs the saved theme before the book and its index are ready.
+        val local=read("local")?.let { codec.decodeFromString<Local>(it) } ?: Local()
+        onPreferences(local)
+        State(read("book")?.let { codec.decodeFromString<Book>(it) } ?: initial(),local,
+            read("logs")?.let { codec.decodeFromString<Map<Long,SessionLog>>(it) } ?: emptyMap())
+    })
 
     init {
         val rows=state.value.history

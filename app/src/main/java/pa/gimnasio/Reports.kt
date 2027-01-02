@@ -498,7 +498,22 @@ private data class Region(val key:String,val path:Path)
             }
         }
     }
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp)) {
+    val newestFirst=ordered.asReversed()
+    val recentCount=minOf(30,newestFirst.size)
+    val list=rememberLazyListState()
+    var showOlder by rememberSaveable(newestFirst.size>recentCount) { mutableStateOf(false) }
+    @Composable fun WeightRow(position:Int) {
+        val weight=s.weights[position]
+        Row(Modifier.fillMaxWidth().clickable(onClickLabel=ui("Editar pesaje","Edit weigh-in")) { edit(position) }
+            .heightIn(min=54.dp).padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+            Caption(ui.date(date(weight.at)),Modifier.weight(1f))
+            Text(ui.mass(weight.kg),style=fonts.bodyLarge.copy(fontFeatureSettings="tnum"),fontWeight=FontWeight.Medium)
+            Icon(Icons.Rounded.Edit,null,Modifier.size(18.dp),tint=colors.onSurfaceVariant)
+        }
+        Gap(8)
+    }
+    LazyColumn(Modifier.fillMaxSize(),state=list,contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp)) {
         item {
             if(recent!=null) {
                 val d=date(recent.at)
@@ -543,17 +558,23 @@ private data class Region(val key:String,val path:Path)
                 if(s.local.trash.isNotEmpty()) TextButton(openTrash) { Text(ui("Papelera","Trash")) }
             }
         }
-        items(ordered.size) { i ->
-            val position=ordered[ordered.lastIndex-i]
-            val weight=s.weights[position]
-            Row(Modifier.fillMaxWidth().clickable(onClickLabel=ui("Editar pesaje","Edit weigh-in")) { edit(position) }
-                .heightIn(min=54.dp).padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically,
-                horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-                Caption(ui.date(date(weight.at)),Modifier.weight(1f))
-                Text(ui.mass(weight.kg),style=fonts.bodyLarge.copy(fontFeatureSettings="tnum"),fontWeight=FontWeight.Medium)
-                Icon(Icons.Rounded.Edit,null,Modifier.size(18.dp),tint=colors.onSurfaceVariant)
+        items(recentCount) { WeightRow(newestFirst[it]) }
+        if(newestFirst.size>recentCount) {
+            item {
+                TextButton({
+                    showOlder=!showOlder
+                    if(showOlder) scope.launch {
+                        // Keep the last recent weigh-in and the toggle above the newly revealed rows.
+                        withFrameNanos { }
+                        list.animateScrollToItem(recentCount)
+                    }
+                },Modifier.fillMaxWidth().heightIn(min=48.dp)) {
+                    Text(if(showOlder) ui("Ocultar pesajes anteriores","Hide older weigh-ins")
+                        else ui("Ver pesajes anteriores","Show older weigh-ins"))
+                    Icon(if(showOlder) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,null)
+                }
             }
-            Gap(8)
+            if(showOlder) items(newestFirst.size-recentCount) { WeightRow(newestFirst[recentCount+it]) }
         }
     }
 }

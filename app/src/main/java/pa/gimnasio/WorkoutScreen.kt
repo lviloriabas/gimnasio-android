@@ -113,13 +113,11 @@ import kotlinx.coroutines.*
     val historyByName=remember(s.history) { s.history.groupBy { it.name } }
     var adding by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(w!=null,active) { if(active && w!=null && rows.isEmpty()) adding=true }
-    var pendingOnly by rememberSaveable(w!=null) { mutableStateOf(false) }
-    val doneCount=rows.count { it.sets.size>=it.target }
-    val filter=w!=null && pendingOnly && doneCount in 1 until rows.size
-    LaunchedEffect(doneCount,rows.size) { if(doneCount==0 || doneCount==rows.size) pendingOnly=false }
-    val displayed=remember(rows,ui,alphabetic,filter) {
-        ui.ordered(if(filter) rows.filter { it.sets.size<it.target } else rows,alphabetic) { it.name }
+    val sections=remember(rows,ui,alphabetic) {
+        ui.ordered(rows,alphabetic) { it.name }.exerciseSections()
     }
+    val doneCount=sections.completed.size
+    var expanded by rememberSaveable(w!=null,doneCount>0) { mutableStateOf(true) }
     fun start(extra:Exercise?=null) {
         opening=true
         opened=now()
@@ -168,71 +166,90 @@ import kotlinx.coroutines.*
             }
             Gap(8)
             Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Heading(ui("Ejercicios","Exercises"),Modifier.weight(1f))
-                val fullOrder=ui.ordered(rows,alphabetic) { it.name }.map { it.name }
+                val title=when {
+                    w==null || rows.isEmpty() -> ui("Ejercicios","Exercises")
+                    sections.remaining.isEmpty() -> ui("Completados","Completed")
+                    else -> ui("Pendientes","Remaining")
+                }
+                Heading(title,Modifier.weight(1f).semantics { heading() })
+                val remainingOrder=sections.remaining.map { it.name }
                 val resetOrder:(()->Unit)?=if(w!=null || manual==null) null else ({
                     db.configure { it.copy(trainingOrders=it.trainingOrders-p.key()) }
                 })
-                OrderButton(fullOrder,w!=null,resetOrder) { order ->
+                OrderButton(remainingOrder,w!=null,resetOrder) { order ->
                     if(w==null) db.configure { it.applyOrder(p,order,false) }
-                    else db.edit { it.applyOrder(p,order,true) }
+                    else db.edit { local ->
+                        val names=order.iterator()
+                        val fullOrder=rows.map { if(it.sets.size<it.target) names.next() else it.name }
+                        local.applyOrder(p,fullOrder,true)
+                    }
                 }
                 TextButton({adding=true}) {
                     Icon(Icons.Rounded.Add,null,Modifier.size(19.dp))
                     Text(ui("Añadir","Add"))
                 }
             }
-            if(w!=null && doneCount in 1 until rows.size) {
-                Box(edge) {
-                    Choices(listOf(ui("Todos","All"),ui("Pendientes","Remaining")+" ("+(rows.size-doneCount)+")"),
-                        if(filter) 1 else 0) { pendingOnly=it==1 }
-                }
-            }
             Gap(4)
         }
-        itemsIndexed(displayed,key={_,r->r.name}) { idx,r ->
-            val ex=b.catalog[r.name] ?: return@itemsIndexed
-            val done=r.sets.size>=r.target
-            val count=if(w==null) ui.sets(r.target) else r.sets.size.toString()+ui(" de "," of ")+ui.sets(r.target)
-            val partial=r.sets.isNotEmpty() && !done
-            val shape=RoundedCornerShape(if(idx==0) 24.dp else 5.dp,if(idx==0) 24.dp else 5.dp,
-                if(idx==displayed.lastIndex) 24.dp else 5.dp,if(idx==displayed.lastIndex) 24.dp else 5.dp)
-            Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=1.dp).clip(shape)
-                .background(if(partial) colors.secondaryContainer else colors.surfaceContainer)
-                .clickable { open(r.name) }.padding(horizontal=14.dp,vertical=12.dp),
-                verticalAlignment=Alignment.CenterVertically) {
-                if(w==null) ExerciseThumbnail(ex.name)
-                else if(done) Icon(Icons.Rounded.CheckCircle,ui("Completado","Completed"),Modifier.width(36.dp),tint=colors.primary)
-                else if(partial) Box(Modifier.width(36.dp),contentAlignment=Alignment.Center) {
-                    CircularProgressIndicator({r.sets.size.toFloat()/r.target},Modifier.size(21.dp),strokeWidth=3.dp)
-                } else ExerciseThumbnail(ex.name)
-                Column(Modifier.weight(1f)) {
-                    Text(ex.name,style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
-                    Gap(3)
-                    if(compact) {
-                        Text(count,style=fonts.labelLarge,color=if(done) colors.primary else colors.onSurface)
+        fun LazyListScope.exercises(displayed:List<Entry>) {
+            itemsIndexed(displayed,key={_,r->if(r.sets.size>=r.target) "done:"+r.name else "todo:"+r.name}) { idx,r ->
+                val ex=b.catalog[r.name] ?: return@itemsIndexed
+                val done=r.sets.size>=r.target
+                val count=if(w==null) ui.sets(r.target) else r.sets.size.toString()+ui(" de "," of ")+ui.sets(r.target)
+                val partial=r.sets.isNotEmpty() && !done
+                val shape=RoundedCornerShape(if(idx==0) 24.dp else 5.dp,if(idx==0) 24.dp else 5.dp,
+                    if(idx==displayed.lastIndex) 24.dp else 5.dp,if(idx==displayed.lastIndex) 24.dp else 5.dp)
+                Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=1.dp).clip(shape)
+                    .background(if(partial) colors.secondaryContainer else colors.surfaceContainer)
+                    .clickable { open(r.name) }.padding(horizontal=14.dp,vertical=12.dp),
+                    verticalAlignment=Alignment.CenterVertically) {
+                    if(w==null) ExerciseThumbnail(ex.name)
+                    else if(done) Icon(Icons.Rounded.CheckCircle,ui("Completado","Completed"),Modifier.width(36.dp),tint=colors.primary)
+                    else if(partial) Box(Modifier.width(36.dp),contentAlignment=Alignment.Center) {
+                        CircularProgressIndicator({r.sets.size.toFloat()/r.target},Modifier.size(21.dp),strokeWidth=3.dp)
+                    } else ExerciseThumbnail(ex.name)
+                    Column(Modifier.weight(1f)) {
+                        Text(ex.name,style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
+                        Gap(3)
+                        if(compact) {
+                            Text(count,style=fonts.labelLarge,color=if(done) colors.primary else colors.onSurface)
+                            if(w==null) Caption(ex.low.toString()+"–"+ex.high+" reps")
+                        }
+                        if(r.sets.isEmpty()) {
+                            Caption(ui.name(ex.group))
+                            if(s.local.timer) Caption(ui("Descanso ","Rest ")+elapsed(ex.rest.toLong()))
+                        } else {
+                            LoggedSets(r)
+                            RecordNotice(remember(historyByName,r,ex.assisted) {
+                                personalBests(historyByName[r.name].orEmpty(),r,ex.assisted)
+                            })
+                        }
+                        if(w!=null && (r.name in w.paused || r.name==pending?.exercise))
+                            Caption(ui("Serie pendiente","Unsaved set"))
+                        s.local.exerciseNotes[r.name]?.let { NotePreview(it) }
+                    }
+                    if(!compact) Column(Modifier.padding(start=8.dp),horizontalAlignment=Alignment.End) {
+                        Text(count,
+                            style=fonts.labelLarge,color=if(done) colors.primary else colors.onSurface)
                         if(w==null) Caption(ex.low.toString()+"–"+ex.high+" reps")
                     }
-                    if(r.sets.isEmpty()) {
-                        Caption(ui.name(ex.group))
-                        if(s.local.timer) Caption(ui("Descanso ","Rest ")+elapsed(ex.rest.toLong()))
-                    } else {
-                        LoggedSets(r)
-                        RecordNotice(remember(historyByName,r,ex.assisted) {
-                            personalBests(historyByName[r.name].orEmpty(),r,ex.assisted)
-                        })
-                    }
-                    if(w!=null && (r.name in w.paused || r.name==pending?.exercise))
-                        Caption(ui("Serie pendiente","Unsaved set"))
-                    s.local.exerciseNotes[r.name]?.let { NotePreview(it) }
                 }
-                if(!compact) Column(Modifier.padding(start=8.dp),horizontalAlignment=Alignment.End) {
-                    Text(count,
-                        style=fonts.labelLarge,color=if(done) colors.primary else colors.onSurface)
-                    if(w==null) Caption(ex.low.toString()+"–"+ex.high+" reps")
+
+            }
+        }
+        exercises(sections.remaining)
+        if(doneCount>0) {
+            val allDone=sections.remaining.isEmpty()
+            if(!allDone) item {
+                Gap(12)
+                Row(edge.fillMaxWidth().clickable(role=Role.Button) { expanded=!expanded }
+                    .heightIn(min=52.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Heading(ui("Completados ($doneCount)","Completed ($doneCount)"),Modifier.weight(1f).semantics { heading() })
+                    Icon(if(expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        if(expanded) ui("Ocultar completados","Hide completed") else ui("Ver completados","Show completed"))
                 }
             }
-
+            if(allDone || expanded) exercises(sections.completed)
         }
         if(w!=null && w.count>0) item {
             TextButton({reset=true},edge) { Text(ui("Borrar todas las series","Clear all sets"),color=colors.error) }

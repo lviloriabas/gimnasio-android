@@ -13,8 +13,8 @@ android {
         applicationId = "pa.gimnasio"
         minSdk = 28
         targetSdk = 36
-        versionCode = 28
-        versionName = "0.5.8"
+        versionCode = 29
+        versionName = "0.5.9"
     }
     buildFeatures { compose = true; buildConfig = true }
     buildTypes {

@@ -214,7 +214,7 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
     val pages=listOf(ui("Entrenar","Train"),ui("Historial","History"),ui("Progreso","Progress"),ui("Peso","Weight"))
     val icons=listOf(Icons.Rounded.FitnessCenter,Icons.Rounded.History,Icons.AutoMirrored.Rounded.ShowChart,Icons.Rounded.MonitorWeight)
     var route by rememberSaveable { mutableStateOf(GymRoute()) }
-    val checkUpdates = rememberUpdateCheck(s.local.draft == null && route == GymRoute())
+    val checkUpdates = rememberUpdateCheck()
     val savedPages=rememberSaveableStateHolder()
     val day=route.day.takeIf { route.tab==1 && route.panel==0 && route.session==null }
     LaunchedEffect(day,s.history) {

@@ -4,7 +4,7 @@ Registra tus entrenamientos y consulta tu progreso sin conexión ni cuenta. Comp
 
 | Elige tu rutina | Registra una serie | Consulta el historial | Revisa el progreso |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/capturas/entrenar.png" width="240" alt="Rutina Torso A con ejercicios, series y repeticiones"> | <img src="docs/capturas/serie.png" width="240" alt="Elevaciones laterales con 9 kg, 13 repeticiones y el botón para ajustar la hora"> | <img src="docs/capturas/historial.png" width="240" alt="Historial con el intervalo de fechas alineado a la izquierda, mapa muscular y series equivalentes en dos columnas"> | <img src="docs/capturas/progreso.png" width="240" alt="Trabajo por músculo en orden alfabético con barras de series directas e indirectas"> |
+| <img src="docs/capturas/entrenar.png" width="240" alt="Rutina Torso A con ejercicios, series y repeticiones"> | <img src="docs/capturas/serie.png" width="240" alt="Elevaciones laterales con 9 kg, 13 repeticiones y el botón para ajustar la hora"> | <img src="docs/capturas/historial.png" width="240" alt="Historial con el intervalo de fechas alineado a la izquierda, mapa muscular y series equivalentes en dos columnas"> | <img src="docs/capturas/progreso.png" width="240" alt="Gráfica de series de cinco semanas con flechas para cambiar de mes"> |
 
 ## Tu primera sesión
 
@@ -12,9 +12,9 @@ Registra tus entrenamientos y consulta tu progreso sin conexión ni cuenta. Comp
 2. Abre un ejercicio, introduce el peso y las repeticiones y pulsa **Guardar serie**. Toca **kg** o **lb** para cambiar de unidad.
 3. Pulsa **Finalizar** y confirma con **Guardar**. Solo se guardan los ejercicios que tengan series registradas.
 
-En **Historial** puedes repetir o corregir sesiones. En **Progreso**, toca una barra de **Rutina** para ver las series directas e indirectas por músculo.
+En **Historial** puedes repetir o corregir sesiones. En **Progreso**, la gráfica de **Rutina** muestra las series de un mes agrupadas por semana. Usa las flechas para cambiar de mes o toca una barra para ver las series directas e indirectas por músculo.
 
-Si aparece un consejo, tócalo para ver el motivo. **Ver series** muestra las [repeticiones de cada serie por fecha](docs/capturas/consejo.png). **Ver ejercicio** abre la gráfica y el [historial del ejercicio](docs/capturas/ejercicio.png).
+En **Progreso** se muestran hasta cinco consejos, uno por ejercicio. Toca un consejo para ver el motivo. **Ver series** muestra las [repeticiones de cada serie por fecha](docs/capturas/consejo.png). **Ver ejercicio** abre la gráfica y el [historial del ejercicio](docs/capturas/ejercicio.png).
 
 En **Peso** puedes registrar tu peso corporal. La [gráfica de peso](docs/capturas/peso.png) compara tu promedio al inicio y al final del período elegido.
 
@@ -33,7 +33,7 @@ En **Ajustes**, abre [**Recordatorios de series**](docs/capturas/recordatorios.p
 
 ## Actualizaciones
 
-En **Ajustes**, pulsa **Buscar actualizaciones**. Si hay una versión nueva en [GitHub Releases](https://github.com/lviloriabas/gimnasio-android/releases), toca **Descargar APK**. Al terminar, Android te pedirá que confirmes la instalación. Si cambiaste de app, vuelve a Gym Tracker para continuar. La primera vez, Android puede pedirte que autorices a Gym Tracker para instalar aplicaciones.
+Gym Tracker busca actualizaciones al abrirse y al volver del segundo plano. También puedes pulsar **Buscar actualizaciones** en **Ajustes**. Si hay una versión nueva en [GitHub Releases](https://github.com/lviloriabas/gimnasio-android/releases), toca **Descargar APK**. Al terminar, Android te pedirá que confirmes la instalación. Si cambiaste de app, vuelve a Gym Tracker para continuar. La primera vez, Android puede pedirte que autorices a Gym Tracker para instalar aplicaciones.
 
 ## Copias de seguridad
 

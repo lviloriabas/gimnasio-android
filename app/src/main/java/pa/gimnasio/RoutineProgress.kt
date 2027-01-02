@@ -14,14 +14,15 @@ internal data class MuscleWork(val direct:Int=0,val indirect:Double=0.0) {
     val total get()=direct+indirect
 }
 internal data class TrainingWeek(val start:LocalDate,val sets:Int,val sessions:Int,val unknown:Int,
-    val muscles:Map<String,MuscleWork>,val from:LocalDate=start)
+    val muscles:Map<String,MuscleWork>,val from:LocalDate=start,val to:LocalDate=start.plusDays(6))
 internal enum class Cue { INCREASE, RANGE, REPEAT, REPS, CONFIRM }
 internal data class MovementChange(
     val exercise:Exercise,val day:String,val latest:Entry,val prior:Entry?,val target:Int?,
     val delta:Int?,val cue:Cue?,val next:Double?=null,val prescription:Prescription?=null
 )
 internal data class RoutineSummary(
-    val weeks:List<TrainingWeek>,val changes:List<MovementChange>,val tips:List<MovementChange>
+    val weeks:List<TrainingWeek>,val changes:List<MovementChange>,val tips:List<MovementChange>,
+    val hasEarlier:Boolean=false
 )
 
 // Keep the index local to Progress. O(history) once per revision, with no queries per exercise.
@@ -97,20 +98,25 @@ private fun compareMovement(ex:Exercise,visits:List<RoutineVisit>,current:Plan?,
 
 internal fun RoutineHistory.summary(
     selected:String?,catalog:Map<String,Exercise>,plans:List<Plan>,today:LocalDate,
-    period:ChartPeriod?=null,sundayFirst:Boolean=false,rules:Map<String,ProgressRule> = emptyMap()
+    period:ChartPeriod?=null,sundayFirst:Boolean=false,rules:Map<String,ProgressRule> = emptyMap(),
+    monthsBack:Long=0
 ):RoutineSummary {
     val filtered=if(selected==null) visits else visits.filter { it.plan.day==selected }
     val latest=filtered.lastOrNull()?.day ?: return RoutineSummary(emptyList(),emptyList(),emptyList())
-    val last=latest.startOfWeek(sundayFirst)
+    val anchor=minOf(today,latest.startOfWeek(sundayFirst).plusDays(6))
+    val end=anchor.minusMonths(monthsBack)
+    val last=end.startOfWeek(sundayFirst)
     // Keep week boundaries stable while excluding days outside the selected window.
     val cutoff=when(period) {
         null -> last.minusWeeks(7)
         ChartPeriod.WEEK -> last
         ChartPeriod.ALL -> filtered.first().day.startOfWeek(sundayFirst)
-        else -> period.start(minOf(today,last.plusDays(6)),filtered.first().day)
+        // Anchor both boundaries to the same date so short months never cause gaps.
+        ChartPeriod.MONTH -> anchor.minusMonths(monthsBack+1).plusDays(1)
+        else -> period.start(end,filtered.first().day)
     }
     val first=cutoff.startOfWeek(sundayFirst)
-    val byWeek=filtered.filter { it.day>=cutoff }.groupBy { it.day.startOfWeek(sundayFirst) }
+    val byWeek=filtered.filter { it.day in cutoff..end }.groupBy { it.day.startOfWeek(sundayFirst) }
     val weeks=(0L..ChronoUnit.WEEKS.between(first,last)).map { i ->
         val start=first.plusWeeks(i)
         val entries=byWeek[start].orEmpty()
@@ -125,7 +131,7 @@ internal fun RoutineHistory.summary(
                     else prev.copy(indirect=prev.indirect+factor*n)
             }
         }
-        TrainingWeek(start,entries.sumOf { it.work },entries.size,entries.sumOf { it.unclassified },muscles,maxOf(cutoff,start))
+        TrainingWeek(start,entries.sumOf { it.work },entries.size,entries.sumOf { it.unclassified },muscles,maxOf(cutoff,start),minOf(end,start.plusDays(6)))
     }
     val active=plans.filter { it.routine==routine }.associateBy { it.day }
     val changes=filtered.groupBy { it.plan.day }.flatMap { (day,group) ->
@@ -134,6 +140,6 @@ internal fun RoutineHistory.summary(
         }
     }.sortedByDescending { it.latest.start }
     val tips=changes.distinctBy { it.exercise.name }.filter { it.cue!=null }
-        .sortedBy { it.cue!!.ordinal }.take(1)
-    return RoutineSummary(weeks,changes,tips)
+        .sortedBy { it.cue!!.ordinal }.take(5)
+    return RoutineSummary(weeks,changes,tips,filtered.first().day<cutoff)
 }

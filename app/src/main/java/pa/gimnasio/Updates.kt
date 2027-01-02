@@ -120,11 +120,11 @@ private suspend fun awaitApk(context: Context, id: Long): Uri = withContext(Disp
 }
 
 @Composable
-internal fun rememberUpdateCheck(idle: Boolean): (() -> Unit)? {
+internal fun rememberUpdateCheck(): (() -> Unit)? {
     val context = LocalContext.current
     val ui = LocalUi.current
-    var manual by remember { mutableStateOf(false) }
-    var checked by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
     var offered by rememberSaveable { mutableStateOf<String?>(null) }
     val prefs = remember { context.getSharedPreferences("updates", Context.MODE_PRIVATE) }
     var pending by remember {
@@ -155,13 +155,11 @@ internal fun rememberUpdateCheck(idle: Boolean): (() -> Unit)? {
         }
     }
 
-    LaunchedEffect(manual, idle && !manual) {
-        if (pending != null) return@LaunchedEffect
-        if (!manual && (!idle || checked || System.currentTimeMillis() - prefs.getLong("last",0) in 0L until 86_400_000L))
-            return@LaunchedEffect
+    suspend fun checkForUpdate(manual: Boolean) {
+        if (checking || pending != null || offered != null) return
+        checking = true
         try {
             val update = withContext(Dispatchers.IO) { latest() }
-            prefs.edit { putLong("last", System.currentTimeMillis()) }
             offered = update?.version
             if (manual && update == null) notify(ui("No hay actualizaciones disponibles.","No updates available."))
         } catch (e: CancellationException) {
@@ -169,9 +167,15 @@ internal fun rememberUpdateCheck(idle: Boolean): (() -> Unit)? {
         } catch (_: Exception) {
             if (manual) notify(ui("No se pudo consultar GitHub. Inténtalo más tarde.",
                 "Could not reach GitHub. Try again later."))
+        } finally {
+            checking = false
         }
-        checked = true
-        manual = false
+    }
+
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            checkForUpdate(manual = false)
+        }
     }
     offered?.let { version ->
         val installed = BuildConfig.VERSION_NAME
@@ -193,8 +197,8 @@ internal fun rememberUpdateCheck(idle: Boolean): (() -> Unit)? {
             }
         }
     }
-    return if (manual) null else ({
-        if (pending == null) manual = true
+    return if (checking) null else ({
+        if (pending == null) scope.launch { checkForUpdate(manual = true) }
         else notify(ui("La actualización se está descargando.","The update is downloading."))
     })
 }

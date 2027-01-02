@@ -111,7 +111,7 @@ class RoutineProgressTest {
         val earlier=missed.copy(start=past)
         assertEquals(Cue.REPEAT,state(listOf(earlier,missed)).report().tips.single().cue)
     }
-    @Test fun keepOneActionEvenWhenSeveralExercisesQualify() {
+    @Test fun prioritizeLoadIncreasesWhenSeveralExercisesQualify() {
         val second=ex.copy(name="Second")
         val days=plan.copy(goals=mapOf(ex.name to 2,second.name to 2))
         val visits=listOf(past,t).map { at ->
@@ -120,7 +120,22 @@ class RoutineProgressTest {
         val report=RoutineHistory(plan.routine,listOf(days),visits).summary(null,
             listOf(ex,second).associateBy { it.name },listOf(days),today,ChartPeriod.MONTH)
         assertEquals(2,report.changes.size)
-        assertEquals(Cue.INCREASE,report.tips.single().cue)
+        assertEquals(listOf(Cue.INCREASE,Cue.RANGE),report.tips.map { it.cue })
+    }
+    @Test fun showAtMostFiveDistinctRelevantTips() {
+        val exercises=(1..8).map { ex.copy(name="Press $it") }
+        val day=plan.copy(goals=exercises.associate { it.name to 2 })
+        val visits=listOf(past,t).map { at ->
+            RoutineVisit(at,day,exercises.mapIndexed { i,e ->
+                row(at,when(i) { 0 -> 9; 7 -> 12; else -> 6 }).copy(name=e.name)
+            })
+        }
+        val report=RoutineHistory(plan.routine,listOf(day),visits).summary(null,
+            exercises.associateBy { it.name },listOf(day),today,ChartPeriod.MONTH)
+        assertEquals(5,report.tips.size)
+        assertEquals(5,report.tips.map { it.exercise.name }.distinct().size)
+        assertEquals("Press 8",report.tips.first().exercise.name)
+        assertTrue(report.tips.drop(1).all { it.cue==Cue.RANGE })
     }
     @Test fun weekFilterHonorsCalendarAndCanExpandToOldRecords() {
         val sunday=today.minusDays(4)
@@ -142,6 +157,22 @@ class RoutineProgressTest {
         assertEquals(start,month.weeks.first().from)
         assertEquals(2,month.weeks.sumOf { it.sessions })
         assertEquals(2,month.weeks.first().sets)
+    }
+    @Test fun monthlyPagesSplitSharedWeeksWithoutLosingSessionsAfterFebruary() {
+        val end=LocalDate.of(2026,3,31)
+        val s=state(listOf(0L,1L,28L,29L,30L,31L,32L,58L).map { row(end.minusDays(it).atMidnight()) })
+        val routine=s.routineHistory(end).single()
+        fun page(back:Long)=routine.summary(null,s.catalog,s.plans(),end,ChartPeriod.MONTH,monthsBack=back)
+        val march=page(0)
+        val february=page(1)
+        assertEquals(6,march.weeks.size)
+        assertEquals(5,february.weeks.size)
+        assertEquals(LocalDate.of(2026,2,1),february.weeks.first().from)
+        assertEquals(march.weeks.first().from,february.weeks.last().to.plusDays(1))
+        assertEquals(5,march.weeks.sumOf { it.sessions })
+        assertEquals(3,february.weeks.sumOf { it.sessions })
+        assertTrue(march.hasEarlier)
+        assertFalse(february.hasEarlier)
     }
     @Test fun completedAndCorrectedSessionsKeepTheirOriginalPlan() {
         val s=state(listOf(row(past)))

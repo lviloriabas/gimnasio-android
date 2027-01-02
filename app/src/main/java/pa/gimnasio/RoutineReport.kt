@@ -45,9 +45,9 @@ internal fun <T> Ui.musclesByName(groups:Map<String,T>)=ordered(groups.entries.t
     }
     val history=histories.find { it.routine==choice } ?: histories.firstOrNull() ?: return
     val selected=day?.takeIf { name -> history.days.any { it.day==name } }
-    var period by rememberSaveable { mutableStateOf(ChartPeriod.MONTH) }
-    val report=remember(history,selected,state.catalog,plans,today,period,ui.sundayFirst,state.local.rules) {
-        history.summary(selected,state.catalog,plans,today,period,ui.sundayFirst,state.local.rules)
+    var monthsBack by remember(history,selected,today,ui.sundayFirst) { mutableLongStateOf(0L) }
+    val report=remember(history,selected,state.catalog,plans,today,monthsBack,ui.sundayFirst,state.local.rules) {
+        history.summary(selected,state.catalog,plans,today,ChartPeriod.MONTH,ui.sundayFirst,state.local.rules,monthsBack)
     }
     if(picker) Sheet({picker=false}) {
         Heading(ui("Elegir rutina","Choose routine"))
@@ -96,37 +96,16 @@ internal fun <T> Ui.musclesByName(groups:Map<String,T>)=ordered(groups.entries.t
                     Caption(ui("No hay sesiones para esta selección.","No workouts for this selection."))
                 }
             } else {
-                item { key(selected) { WeeklyBars(report.weeks,today,period) { period=it } } }
-                report.tips.firstOrNull()?.let { tip ->
+                item { WeeklyBars(report.weeks,report.hasEarlier,monthsBack>0,{ monthsBack++ },{ monthsBack-- }) }
+                if(report.tips.isNotEmpty()) {
                     item {
                         Gap(20)
-                        key(tip) { AdviceLine(tip,openExercise) }
+                        Heading(if(report.tips.size==1) ui("Consejo","Tip") else ui("Consejos","Tips"))
+                        Gap(4)
                     }
-                }
-                val comparable=report.changes.filter { it.delta!=null }
-                if(comparable.isEmpty()) return@LazyColumn
-                item {
-                    Gap(20)
-                    Heading(ui("Cambio de repeticiones","Rep changes"))
-                    Caption(ui("Últimas dos sesiones con igual peso y número de series.",
-                        "Last two workouts with matching loads and set counts."))
-                    Gap(6)
-                }
-                items(comparable) { change ->
-                    Row(Modifier.fillMaxWidth().clickable { openExercise(change.exercise.name) }
-                        .heightIn(min=60.dp).padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(change.exercise.name,style=fonts.bodyLarge)
-                            FlowRow(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                                if(selected==null) Caption(change.day.muscleLabel())
-                                Caption(ui.namedDate(change.latest.day))
-                            }
-                        }
-                        change.delta?.let {
-                            Text(if(it==0) ui("Sin cambios","No change") else ui.totalReps(it.toDouble(),true),style=fonts.labelLarge,
-                                color=dataColors.change(it.toDouble(),colors.onSurfaceVariant))
-                        }
-                        Icon(Icons.Rounded.ChevronRight,ui("Ver ejercicio","View exercise"),tint=colors.onSurfaceVariant)
+                    itemsIndexed(report.tips,key={ _,tip -> tip.exercise.name }) { index,tip ->
+                        if(index>0) HorizontalDivider(color=colors.outlineVariant)
+                        key(tip) { AdviceLine(tip,openExercise) }
                     }
                 }
             }
@@ -134,12 +113,12 @@ internal fun <T> Ui.musclesByName(groups:Map<String,T>)=ordered(groups.entries.t
     }
 }
 
-@Composable private fun MuscleBreakdown(week:TrainingWeek,today:LocalDate) {
+@Composable private fun MuscleBreakdown(week:TrainingWeek) {
     val ui=LocalUi.current
     Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
         Text(ui("Trabajo por músculo","Work by muscle"),Modifier.semantics { heading() },
             style=fonts.titleLarge,fontWeight=FontWeight.Bold)
-        Caption(ui.interval(week.from,minOf(today,week.start.plusDays(6))))
+        Caption(ui.interval(week.from,week.to))
     }
     Text(ui.sets(week.sets)+ui(" en "," in ")+ui.visitCount(week.sessions),style=fonts.titleMedium)
     if(week.muscles.isEmpty()) {
@@ -184,37 +163,31 @@ internal fun <T> Ui.musclesByName(groups:Map<String,T>)=ordered(groups.entries.t
     }
 }
 
-@Composable private fun WeeklyBars(weeks:List<TrainingWeek>,today:LocalDate,period:ChartPeriod,choose:(ChartPeriod)->Unit) {
+@Composable private fun WeeklyBars(
+    weeks:List<TrainingWeek>,hasEarlier:Boolean,hasLater:Boolean,previous:()->Unit,next:()->Unit
+) {
     val ui=LocalUi.current
     val peak=weeks.maxOf { it.sets }.coerceAtLeast(1)
-    val pageSize=if(narrowLayout) 4 else 6
-    var page by remember(weeks,period,pageSize) { mutableIntStateOf(0) }
-    val end=weeks.size-page*pageSize
-    val first=(end-pageSize).coerceAtLeast(0)
-    val visible=weeks.subList(first,end)
-    val span=ui.interval(visible.first().from,minOf(today,visible.last().start.plusDays(6)))
     var detail by remember(weeks) { mutableStateOf<TrainingWeek?>(null) }
     detail?.let { focus ->
-        Sheet({detail=null}) { MuscleBreakdown(focus,today) }
+        Sheet({detail=null}) { MuscleBreakdown(focus) }
     }
     Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainer) {
         Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)) {
-            ChartHeader(ui("Series de trabajo","Working sets"),period,choose)
-            val paged=weeks.size>pageSize
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                if(paged) IconButton({page++},enabled=first>0) {
-                    Icon(Icons.Rounded.ChevronLeft,ui("Semanas anteriores","Earlier weeks"))
+                Heading(ui("Series","Sets"),Modifier.weight(1f))
+                IconButton(previous,enabled=hasEarlier) {
+                    Icon(Icons.Rounded.ChevronLeft,ui("Mes anterior","Previous month"))
                 }
-                Text(span,Modifier.weight(1f),style=fonts.bodyMedium,color=colors.onSurfaceVariant,
-                    textAlign=if(paged) androidx.compose.ui.text.style.TextAlign.Center else null)
-                if(paged) IconButton({page--},enabled=page>0) {
-                    Icon(Icons.Rounded.ChevronRight,ui("Semanas siguientes","Later weeks"))
+                Text(ui("${weeks.size} semanas","${weeks.size} weeks"),style=fonts.bodyMedium,color=colors.onSurfaceVariant)
+                IconButton(next,enabled=hasLater) {
+                    Icon(Icons.Rounded.ChevronRight,ui("Mes siguiente","Next month"))
                 }
             }
             Gap(12)
             Row(Modifier.fillMaxWidth().padding(bottom=8.dp)) {
-                visible.forEach { week ->
-                    val finish=minOf(week.start.plusDays(6),today)
+                weeks.forEach { week ->
+                    val finish=week.to
                     val (days,month)=ui.weekLabel(week.from,finish)
                     val description=ui.interval(week.from,finish)+". "+ui.sets(week.sets)+ui(" en "," in ")+ui.visitCount(week.sessions)
                     val click=if(week.sessions==0) Modifier else Modifier.clickable(role=Role.Button,
@@ -291,8 +264,6 @@ internal fun MovementChange.advice(ui:Ui):Pair<String,String> {
         role=Role.Button,onClickLabel=ui("Ver motivo","See why")) { explain=true }.padding(vertical=6.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f)) {
-            Caption(ui("Consejo para ","Tip for ")+tip.day.muscleLabel())
-            Gap(4)
             Heading(ex.name)
             Gap(4)
             Text(action,style=fonts.bodyMedium)
@@ -302,6 +273,7 @@ internal fun MovementChange.advice(ui:Ui):Pair<String,String> {
     if(explain) Sheet({explain=false}) {
         var details by rememberSaveable { mutableStateOf(false) }
         Heading(ex.name)
+        Caption(tip.day.muscleLabel())
         Text(action)
         Caption(reason)
         TextButton({details=!details},contentPadding=PaddingValues(horizontal=4.dp)) {

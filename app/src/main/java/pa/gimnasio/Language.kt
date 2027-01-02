@@ -181,8 +181,8 @@ data class Ui(val english:Boolean=false,val monthFirst:Boolean=false,val sundayF
     fun exercises(n:Int) = if(n==1) this("1 ejercicio","1 exercise") else this("$n ejercicios","$n exercises")
     fun name(key:String) = if(english) anatomyAndPlans[key] ?: anatomyAndPlans[key.muscleLabel()] ?: key else key.muscleLabel()
     fun load(s:Lift)=if(s.missingKg) this("Sin carga","Unweighted") else mass(s.kg)
-    fun reps(s:Lift)=s.reps.fmt().let { number(it) }+
-        if(s.reps==1.0) " rep" else " reps"
+    fun repUnit(reps:Double)=if(reps==1.0) "rep" else "reps"
+    fun reps(s:Lift)=number(s.reps.fmt())+" "+repUnit(s.reps)
     fun matches(key:String,query:String):Boolean {
         if(query.isBlank()) return true
         val q=searchKey(query.trim())

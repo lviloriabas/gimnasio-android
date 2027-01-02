@@ -191,23 +191,25 @@ import kotlinx.coroutines.*
             }
             Gap(4)
         }
-        fun LazyListScope.exercises(displayed:List<Entry>) {
+        fun LazyListScope.exercises(displayed:List<Entry>,underHeader:Boolean=false) {
             itemsIndexed(displayed,key={_,r->if(r.sets.size>=r.target) "done:"+r.name else "todo:"+r.name}) { idx,r ->
                 val ex=b.catalog[r.name] ?: return@itemsIndexed
                 val done=r.sets.size>=r.target
                 val count=if(w==null) ui.sets(r.target) else r.sets.size.toString()+ui(" de "," of ")+ui.sets(r.target)
                 val partial=r.sets.isNotEmpty() && !done
-                val shape=RoundedCornerShape(if(idx==0) 24.dp else 5.dp,if(idx==0) 24.dp else 5.dp,
-                    if(idx==displayed.lastIndex) 24.dp else 5.dp,if(idx==displayed.lastIndex) 24.dp else 5.dp)
+                val top=if(idx==0 && !underHeader) 24.dp else 5.dp
+                val bottom=if(idx==displayed.lastIndex) 24.dp else 5.dp
+                val shape=RoundedCornerShape(top,top,bottom,bottom)
                 Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=1.dp).clip(shape)
                     .background(if(partial) colors.secondaryContainer else colors.surfaceContainer)
                     .clickable { open(r.name) }.padding(horizontal=14.dp,vertical=12.dp),
                     verticalAlignment=Alignment.CenterVertically) {
                     if(w==null) ExerciseThumbnail(ex.name)
-                    else if(done) Icon(Icons.Rounded.CheckCircle,ui("Completado","Completed"),Modifier.width(36.dp),tint=colors.primary)
-                    else if(partial) Box(Modifier.width(36.dp),contentAlignment=Alignment.Center) {
-                        CircularProgressIndicator({r.sets.size.toFloat()/r.target},Modifier.size(21.dp),strokeWidth=3.dp)
-                    } else ExerciseThumbnail(ex.name)
+                    else Row(Modifier.width(60.dp),verticalAlignment=Alignment.CenterVertically) {
+                        if(partial) Box(Modifier.width(50.dp),contentAlignment=Alignment.Center) {
+                            CircularProgressIndicator({r.sets.size.toFloat()/r.target},Modifier.size(21.dp),strokeWidth=3.dp)
+                        } else ExerciseThumbnail(ex.name)
+                    }
                     Column(Modifier.weight(1f)) {
                         Text(ex.name,style=fonts.bodyLarge,fontWeight=FontWeight.Medium)
                         Gap(3)
@@ -242,14 +244,17 @@ import kotlinx.coroutines.*
             val allDone=sections.remaining.isEmpty()
             if(!allDone) item {
                 Gap(12)
-                Row(edge.fillMaxWidth().clickable(role=Role.Button) { expanded=!expanded }
-                    .heightIn(min=52.dp),verticalAlignment=Alignment.CenterVertically) {
+                val bottom=if(expanded) 5.dp else 24.dp
+                val action=if(expanded) ui("Ocultar completados","Hide completed") else ui("Ver completados","Show completed")
+                Row(edge.fillMaxWidth().padding(vertical=1.dp).clip(RoundedCornerShape(24.dp,24.dp,bottom,bottom))
+                    .background(colors.surfaceContainerHigh)
+                    .clickable(role=Role.Button,onClickLabel=action) { expanded=!expanded }
+                    .heightIn(min=52.dp).padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
                     Heading(ui("Completados ($doneCount)","Completed ($doneCount)"),Modifier.weight(1f).semantics { heading() })
-                    Icon(if(expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        if(expanded) ui("Ocultar completados","Hide completed") else ui("Ver completados","Show completed"))
+                    Icon(if(expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,null,tint=colors.primary)
                 }
             }
-            if(allDone || expanded) exercises(sections.completed)
+            if(allDone || expanded) exercises(sections.completed,underHeader=!allDone)
         }
         if(w!=null && w.count>0) item {
             TextButton({reset=true},edge) { Text(ui("Borrar todas las series","Clear all sets"),color=colors.error) }
@@ -352,13 +357,17 @@ import kotlinx.coroutines.*
 
 @Composable private fun LoggedSets(row:Entry) {
     val ui=LocalUi.current
-    val lines=row.sets.map { ui.load(it) to ui.reps(it) }
+    val lines=row.sets.map { ui.load(it) to it.reps }
     val displayed=if(lines.distinct().size==1) lines.take(1) else lines
-    Column {
+    // Scale both columns from the caption size, including Android's nonlinear font scaling.
+    val em=with(LocalDensity.current) { fonts.bodyMedium.fontSize.toDp() }
+    Column(Modifier.widthIn(max=em*9.75f)) {
         displayed.forEach { (load,reps) ->
-            Row(Modifier.semantics(mergeDescendants=true) {},horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-                Caption(load,Modifier.widthIn(min=74.dp))
-                Caption(reps)
+            Row(Modifier.fillMaxWidth().semantics(mergeDescendants=true) {}) {
+                Caption(load,Modifier.weight(1f).padding(end=6.dp))
+                Caption(ui.number(reps.fmt()))
+                Spacer(Modifier.width(4.dp))
+                Caption(ui.repUnit(reps),Modifier.width(em*2.4f))
             }
         }
     }

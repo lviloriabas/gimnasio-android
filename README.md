@@ -9,7 +9,7 @@ Registra tus entrenamientos y consulta tu progreso sin conexión ni cuenta. Comp
 ## Tu primera sesión
 
 1. En **Entrenar**, toca el nombre de la rutina para elegir un plan o un entrenamiento libre. Pulsa **Empezar sesión**.
-2. Abre un ejercicio, introduce el peso y las repeticiones y pulsa **Guardar serie**. Toca **kg** o **lb** para cambiar de unidad. Al completar las series de un ejercicio, pasa al final de la lista, en el orden en que lo terminaste. Toca [**Completados**](docs/capturas/sesion.png) para ver solo los pendientes o volver a mostrar todos los ejercicios.
+2. Abre un ejercicio, introduce el peso y las repeticiones y pulsa **Guardar serie**. Toca **kg** o **lb** para cambiar de unidad. Al terminar un ejercicio, lo verás con su ilustración en [**Completados**](docs/capturas/sesion.png). Los ejercicios aparecen en el orden en que los terminaste. Toca el encabezado para ocultarlos o volver a mostrarlos.
 3. Pulsa **Finalizar** y confirma con **Guardar**. Solo se guardan los ejercicios que tengan series registradas.
 
 En **Historial** puedes repetir o corregir sesiones. En **Progreso**, la gráfica de **Rutina** muestra las series de un mes agrupadas por semana. Usa las flechas para cambiar de mes o toca una barra para ver las series directas e indirectas por músculo.

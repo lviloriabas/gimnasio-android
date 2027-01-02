@@ -60,7 +60,7 @@ internal fun Entry.correctSet(slot:Int,kg:Double?,reps:Int?=null):Entry {
 
 internal fun Entry.sameData(row:Entry)=name==row.name && start==row.start && rawValues()==row.rawValues() &&
     slotNumbers()==row.slotNumbers() && sets.size==row.sets.size && sets.indices.all { i ->
-        sets[i].copy(openedAt=0)==row.sets[i].copy(openedAt=0)
+        sets[i].copy(openedAt=0,timing=Timing.RECORDED)==row.sets[i].copy(openedAt=0,timing=Timing.RECORDED)
     }
 internal fun List<Entry>.sameSession(rows:List<Entry>)=size==rows.size && indices.all { get(it).sameData(rows[it]) }
 
@@ -91,7 +91,8 @@ internal fun List<Entry>.sameSession(rows:List<Entry>)=size==rows.size && indice
                     val prior=old.sets.getOrNull(old.slotNumbers().indexOf(new.slotNumbers()[j]))
                     val unchanged=prior!=null && lift.kg==prior.kg && lift.reps==prior.reps && lift.missingKg==prior.missingKg
                     val expected=prior?.at?.let { if(it>0) it+(to-from) else 0L }
-                    (expected==null || lift.at==expected && lift.type==prior.type) &&
+                    (expected==null || lift.type==prior.type && (lift.at==expected ||
+                            lift.timing==Timing.MANUAL && lift.at>=to && lift.openedAt in 0..lift.at)) &&
                         (unchanged || lift.kg in 0.0..2000.0 && lift.reps in 1.0..999.0 && lift.reps%1==0.0)
                 }
         }
@@ -115,6 +116,13 @@ internal fun List<Entry>.withSessionChanges(changes:List<Change>):List<Entry> {
 internal fun State.correctSession(edit:SessionRevision,at:Long=now(),recovery:SessionLog?=null):State {
     guard(edit.valid() && history.filter { it.start==edit.from }.sameSession(edit.before),SESSION_CHANGED)
     if(edit.before.sameSession(edit.after)) return this
+    val aligned=edit.before.onDay(date(edit.to))
+    edit.after.forEachIndexed { i,row ->
+        row.sets.forEachIndexed { j,lift ->
+            val old=aligned[i].sets.getOrNull(aligned[i].slotNumbers().indexOf(row.slotNumbers()[j]))
+            if(lift.at!=(old?.at ?: 0L)) guard(lift.at<=at,FUTURE_DATE)
+        }
+    }
     if(edit.to!=edit.from) {
         guard(history.none { it.start==edit.to },DATE_TAKEN)
         guard(edit.to<=at && edit.after.all { row -> row.sets.all { it.at<=at } },FUTURE_DATE)
@@ -123,7 +131,8 @@ internal fun State.correctSession(edit:SessionRevision,at:Long=now(),recovery:Se
     val title=log?.plan ?: book.sessionTitles[edit.from] ?: local.pending.lastOrNull { it.session?.start==edit.from }?.session?.plan?.title.orEmpty()
     val events=edit.after.events().map { event ->
         val original=log?.events?.find { it.exercise==event.exercise && it.saved==event.saved-(edit.to-edit.from) }
-        if(original!=null && original.opened>0) event.copy(opened=original.opened+edit.to-edit.from) else event
+        if(original!=null && original.opened>0 && event.opened==0L)
+            event.copy(opened=original.opened+edit.to-edit.from,timing=original.timing) else event
     }
     val prescription=log?.prescription ?: book.sessionPlans[edit.from] ?:
         local.pending.lastOrNull { it.session?.start==edit.from }?.session?.plan

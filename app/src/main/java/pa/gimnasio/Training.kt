@@ -29,7 +29,7 @@ fun validKg(v: String, body: Boolean = false) = decimal(v)?.takeIf { it in (if(b
     Regex("""\d{1,4}([.,]\d{1})?""").matches(v.trim()) }
 fun validReps(v: String) = v.toIntOrNull()?.takeIf { it in 1..999 }
 
-@Serializable data class Lift(val kg: Double, val reps: Double, val at: Long = 0, val type: String = "T", val missingKg:Boolean=false, val openedAt:Long=0) {
+@Serializable data class Lift(val kg: Double, val reps: Double, val at: Long = 0, val type: String = "T", val missingKg:Boolean=false, val openedAt:Long=0,val timing:Timing=Timing.RECORDED) {
     constructor(kg:Double,reps:Int,at:Long):this(kg,reps.toDouble(),at)
     val label get()=(if(missingKg) "Sin carga" else kg.kgText()+" kg")+", "+reps.fmt().replace('.',',')+" reps"
 }
@@ -59,7 +59,8 @@ internal fun planTitle(day:String) = if(!day.startsWith("Día ")) day else day.s
 }
 @Serializable data class Weight(val at:Long,val kg:Double)
 @Serializable data class Workout(val plan:Plan, val start:Long, val rows:List<Entry>,
-    val ordered:Boolean=false, val repeatFrom:Long?=null, val restEdit:RestEdit?=null) {
+    val ordered:Boolean=false, val repeatFrom:Long?=null, val restEdit:RestEdit?=null,
+    val pendingSet:PendingSet?=null,val paused:Map<String,PendingSet> = emptyMap()) {
     val first get() = rows.flatMap { it.sets }.minOfOrNull { if(it.openedAt in 1..it.at) it.openedAt else it.at }
     val progress:Float get() {
         val goal=rows.sumOf { it.target }
@@ -67,9 +68,9 @@ internal fun planTitle(day:String) = if(!day.startsWith("Día ")) day else day.s
     }
     fun without(name:String):Workout {
         val keep=rows.filterNot { it.name==name }
-        return copy(start=if(keep.all { it.sets.isEmpty() }) 0 else start,plan=plan.copy(goals=plan.goals-name),rows=keep)
+        return copy(paused=paused-name,pendingSet=pendingSet?.takeUnless { it.exercise==name },start=if(keep.all { it.sets.isEmpty() }) 0 else start,plan=plan.copy(goals=plan.goals-name),rows=keep)
     }
-    fun clear()=copy(start=0,restEdit=null,rows=rows.map { it.copy(start=0,sets=emptyList()) })
+    fun clear()=copy(paused=emptyMap(),pendingSet=null,start=0,restEdit=null,rows=rows.map { it.copy(start=0,sets=emptyList()) })
     val count get() = rows.sumOf { it.sets.size }
     val last get() = rows.flatMap { it.sets }.maxOfOrNull { it.at } ?: start
     fun include(exercise:Exercise):Workout {
@@ -93,7 +94,7 @@ internal fun planTitle(day:String) = if(!day.startsWith("Día ")) day else day.s
     fun complete():Workout {
         require(count>0)
         val first = requireNotNull(first)
-        return copy(start=first,restEdit=null,repeatFrom=null,ordered=false,rows=rows.filter { it.sets.isNotEmpty() }.sortedBy { it.sets.first().at }.map { it.copy(start=first) })
+        return copy(start=first,paused=emptyMap(),pendingSet=null,restEdit=null,repeatFrom=null,ordered=false,rows=rows.filter { it.sets.isNotEmpty() }.sortedBy { it.sets.first().at }.map { it.copy(start=first) })
     }
 }
 @Serializable data class Change(val id:String=UUID.randomUUID().toString(),val session:Workout?=null,val weight:Weight?=null,

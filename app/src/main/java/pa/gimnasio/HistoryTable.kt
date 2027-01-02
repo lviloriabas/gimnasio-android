@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
     val intervals=remember(session,row) { session.withinExerciseIntervals(row) }
     Text(ui("Series","Sets"),Modifier.semantics { heading() },style=fonts.titleSmall,
         color=colors.primary,fontWeight=FontWeight.SemiBold)
+    if(row.sets.any { it.timing==Timing.ESTIMATED }) Caption(ui("≈ Hora estimada","≈ Estimated time"))
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Keep labels with their values when enlarged type no longer fits the columns.
         val stacked=maxWidth.value/LocalDensity.current.fontScale < (if(timed) 225 else 175)

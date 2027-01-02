@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit
     val rules:Map<String,ProgressRule> = emptyMap(),
     val goals:Map<String,Map<Measure,Double>> = emptyMap(),
     val trainingOrders:Map<String,List<String>> = emptyMap(),
+    val reminders:ReminderOptions=ReminderOptions(),
     val restAlerts:Boolean=false, val restVibrate:Boolean=true,
     val muscleProfiles:Map<String,MuscleProfile> = emptyMap()
 )
@@ -96,6 +97,7 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
             }
         }
         RestAlarms.update(this,null,state.value)
+        SetAlarms.update(this,null,state.value)
     }
     internal suspend fun progress(exercise:String)=withContext(Dispatchers.IO) {
         readableDatabase.readSets(exercise)
@@ -127,6 +129,7 @@ class Store private constructor(val context:Application):SQLiteOpenHelper(contex
         if(saveBook) sourceStamp="stored"
         state.value=next
         RestAlarms.update(this,old,next)
+        SetAlarms.update(this,old,next)
     }
     fun edit(f:(Local)->Local)=update { it.copy(local=f(it.local)) }
     fun configure(f:(Local)->Local) {

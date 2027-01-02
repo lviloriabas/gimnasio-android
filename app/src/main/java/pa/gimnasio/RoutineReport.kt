@@ -63,7 +63,7 @@ internal fun <T> Ui.musclesByName(groups:Map<String,T>)=ordered(groups.entries.t
                     Caption(when {
                         item.routine==active -> ui("En uso","Active routine")
                         recent==null -> ui("Sin sesiones","No workouts")
-                        else -> ui.date(recent.day)
+                        else -> ui.namedDate(recent.day)
                     })
                 }
                 RadioButton(item==history,null)
@@ -108,7 +108,7 @@ internal fun <T> Ui.musclesByName(groups:Map<String,T>)=ordered(groups.entries.t
                 item {
                     Gap(20)
                     Heading(ui("Cambio de repeticiones","Rep changes"))
-                    Caption(ui("Últimas dos sesiones con el mismo peso y las mismas series.",
+                    Caption(ui("Últimas dos sesiones con igual peso y número de series.",
                         "Last two workouts with matching loads and set counts."))
                     Gap(6)
                 }
@@ -119,11 +119,11 @@ internal fun <T> Ui.musclesByName(groups:Map<String,T>)=ordered(groups.entries.t
                             Text(change.exercise.name,style=fonts.bodyLarge)
                             FlowRow(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                                 if(selected==null) Caption(change.day.muscleLabel())
-                                Caption(ui.date(change.latest.day))
+                                Caption(ui.namedDate(change.latest.day))
                             }
                         }
                         change.delta?.let {
-                            Text(ui.totalReps(it.toDouble(),true),style=fonts.labelLarge,
+                            Text(if(it==0) ui("Sin cambios","No change") else ui.totalReps(it.toDouble(),true),style=fonts.labelLarge,
                                 color=dataColors.change(it.toDouble(),colors.onSurfaceVariant))
                         }
                         Icon(Icons.Rounded.ChevronRight,ui("Ver ejercicio","View exercise"),tint=colors.onSurfaceVariant)
@@ -239,31 +239,46 @@ internal fun <T> Ui.musclesByName(groups:Map<String,T>)=ordered(groups.entries.t
     }
 }
 
-private fun MovementChange.message(ui:Ui):String {
+internal fun MovementChange.advice(ui:Ui):Pair<String,String> {
     val low=exercise.low
     val high=exercise.high
     val work=latest.work
     val reps=work.sumOf { it.reps.toInt() }
     val current=work.first().kg
-    val weight=ui.mass(current)+if(exercise.assisted) ui(" de ayuda"," assistance") else ""
+    fun String.together()=replace(' ','\u00a0')
+    val weight=ui.mass(current).together()+if(exercise.assisted) ui(" de ayuda"," assistance") else ""
     val same=if(current==0.0) ui("con el mismo peso","at the same load") else ui("con $weight","at $weight")
-    val load=next?.let { ui.mass(it) }
-    return when(cue) {
-        Cue.INCREASE -> if(exercise.assisted) ui("Prueba $load de ayuda sin perder la técnica.",
-            "If form holds, try $load of assistance.") else ui("Prueba $load sin perder la técnica.",
-            "Try $load if your form holds.")
-        Cue.RANGE -> ui("Busca un peso que te permita hacer $low reps.",
-            "Pick a load you can manage for $low reps.")
-        Cue.REPEAT -> {
-            val short=work.indices.first { work[it].reps<low && prior!!.work[it].reps<low }+1
-            ui("Intenta hacer $low reps en la serie $short.",
-                "Aim for $low reps in set $short.")
+    val minimum=ui.totalReps(low.toDouble()).together()
+    val maximum=ui.totalReps(high.toDouble()).together()
+    // ACSM 2026, PMID 41843416. Plotkin 2022, PMID 36199287.
+    return when(requireNotNull(cue)) {
+        Cue.INCREASE -> {
+            val load=ui.mass(requireNotNull(next)).together()
+            val count=ui.visitCount(requireNotNull(prescription).evidence.size).together()
+            val action=if(exercise.assisted) ui("Prueba con $load de ayuda si mantienes la técnica.",
+                "Try $load of assistance if your form holds.")
+                else ui("Prueba con $load si mantienes la técnica.","Try $load if your form holds.")
+            action to ui("Con $weight hiciste al menos $maximum por serie en $count.",
+                "You did at least $maximum per set $same in $count.")
         }
-        Cue.REPS -> ui("Intenta hacer ${reps+1} reps en total $same.",
-            "Aim for ${reps+1} total reps $same.")
-        Cue.CONFIRM -> ui("Repite $high reps por serie $same.",
-            "Repeat $high reps per set $same.")
-        null -> ""
+        Cue.RANGE -> ui("Ajusta el peso para llegar a $minimum por serie.",
+            "Adjust the load to reach $minimum per set.") to
+            ui("Ninguna serie llegó al mínimo $same en las dos últimas sesiones.",
+                "Every set fell short $same in your last two workouts.")
+        Cue.REPEAT -> {
+            val before=requireNotNull(prior).work
+            val index=work.indices.first { work[it].reps<low && before[it].reps<low }
+            val short=latest.workNumbers()[index]
+            ui("Intenta $minimum en la serie\u00a0$short.","Aim for $minimum in set\u00a0$short.") to
+                ui("Esa serie quedó por debajo del mínimo dos veces $same.",
+                    "That set fell short twice $same.")
+        }
+        Cue.REPS -> ui("Intenta llegar a ${reps+1}\u00a0reps en total $same.","Aim for ${reps+1} total reps $same.") to
+            ui("Mejoraste en cada serie y sumaste $reps\u00a0reps.",
+                "You improved on every set for a total of $reps\u00a0reps.")
+        Cue.CONFIRM -> ui("Repite $maximum por serie $same.","Repeat $maximum per set $same.") to
+            ui("Alcanzaste la meta dos veces, pero falta el número de series previsto.",
+                "You hit the target twice, but the planned set count is missing.")
     }
 }
 
@@ -271,6 +286,7 @@ private fun MovementChange.message(ui:Ui):String {
     val ui=LocalUi.current
     var explain by remember { mutableStateOf(false) }
     val ex=tip.exercise
+    val (action,reason)=tip.advice(ui)
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(
         role=Role.Button,onClickLabel=ui("Ver motivo","See why")) { explain=true }.padding(vertical=6.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -279,37 +295,27 @@ private fun MovementChange.message(ui:Ui):String {
             Gap(4)
             Heading(ex.name)
             Gap(4)
-            Text(tip.message(ui),style=fonts.bodyMedium)
+            Text(action,style=fonts.bodyMedium)
         }
         Icon(Icons.Rounded.ChevronRight,null,tint=colors.onSurfaceVariant)
     }
     if(explain) Sheet({explain=false}) {
-        var logic by remember { mutableStateOf(false) }
+        var details by rememberSaveable { mutableStateOf(false) }
         Heading(ex.name)
-        Text(tip.message(ui))
-        val weight=ui.mass(tip.latest.work.first().kg)+if(ex.assisted) ui(" de ayuda"," assistance") else ""
-        DataRow(ui("Carga","Load"),weight)
-        DataRow(ui("Objetivo por serie","Target per set"),"${ex.low}–${ex.high} reps")
-        (tip.prescription?.evidence ?: listOfNotNull(tip.prior,tip.latest)).forEach { row ->
-            DataRow(ui.date(row.day),row.work.joinToString("  ") { it.reps.fmt() }+" reps")
+        Text(action)
+        Caption(reason)
+        TextButton({details=!details},contentPadding=PaddingValues(horizontal=4.dp)) {
+            Text(if(details) ui("Ocultar series","Hide sets") else ui("Ver series","Show sets"))
+            Icon(if(details) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,null)
         }
-        TextButton({logic=!logic}) {
-            Text(ui("Cómo se calcula","How it works"))
-            Icon(if(logic) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,null)
-        }
-        if(logic) {
-            // ACSM 2026, PMID 41843416. Plotkin 2022, PMID 36199287.
-            Caption(when(tip.cue) {
-                Cue.INCREASE -> requireNotNull(tip.prescription).explanation(ex,ui)
-                Cue.REPS -> ui("Mejoraste en todas las series.",
-                    "You improved on every set.")
-                Cue.RANGE -> ui("Todas las series quedaron por debajo de ${ex.low} reps en ambas sesiones.",
-                    "All sets were below ${ex.low} reps in both workouts.")
-                Cue.REPEAT -> ui("La misma serie quedó por debajo de ${ex.low} reps dos veces.",
-                    "The same set fell below ${ex.low} reps twice.")
-                else -> ui("Llegaste al máximo dos veces. Faltan las series previstas.",
-                    "You hit the top twice. The planned set count is unknown.")
-            })
+        if(details) {
+            val target=if(ex.low==ex.high) ui.totalReps(ex.low.toDouble()) else "${ex.low}–${ex.high} reps"
+            DataRow(ui("Objetivo por serie","Target per set"),target)
+            tip.prescription?.let {
+                DataRow(if(ex.assisted) ui("Reducción de ayuda","Assistance reduction")
+                    else ui("Aumento de peso","Weight increase"),ui.mass(it.step))
+            }
+            (tip.prescription?.evidence ?: listOfNotNull(tip.prior,tip.latest)).asReversed().forEach { WorkSets(it) }
         }
         Action(ui("Ver ejercicio","View exercise")) { explain=false; openExercise(ex.name) }
     }

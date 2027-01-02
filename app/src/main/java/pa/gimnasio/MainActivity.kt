@@ -31,8 +31,14 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 class MainActivity:ComponentActivity() {
+    private var request by mutableLongStateOf(0L)
+    override fun onNewIntent(intent:android.content.Intent) {
+        super.onNewIntent(intent)
+        request=intent.getLongExtra("opened",0)
+    }
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
+        if(savedInstanceState==null) request=intent.getLongExtra("opened",0)
         enableEdgeToEdge()
         var loaded by mutableStateOf<Store?>(null)
         lifecycleScope.launch {
@@ -69,7 +75,7 @@ class MainActivity:ComponentActivity() {
                         s.local.displayUi()
                     }
                     CompositionLocalProvider(LocalUi provides ui, LocalAlpha provides s.local.alpha) {
-                        WithExerciseArt(db,s.local.exerciseArt,s.catalog) { App(db,s) }
+                        WithExerciseArt(db,s.local.exerciseArt,s.catalog) { App(db,s,request) { request=0 } }
                     }
                 }
             }
@@ -203,7 +209,7 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
     }
 }
 
-@Composable fun App(db:Store,s:State) {
+@Composable fun App(db:Store,s:State,request:Long,consume:()->Unit) {
     val ui=LocalUi.current
     val pages=listOf(ui("Entrenar","Train"),ui("Historial","History"),ui("Progreso","Progress"),ui("Peso","Weight"))
     val icons=listOf(Icons.Rounded.FitnessCenter,Icons.Rounded.History,Icons.AutoMirrored.Rounded.ShowChart,Icons.Rounded.MonitorWeight)
@@ -217,6 +223,17 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
     var finish by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
     val draft=s.local.draft
+    ReminderPermission(db,s.local)
+    var reopen by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(request) {
+        if(request>0 && request==draft?.pendingSet?.opened) {
+            finish=false
+            discard=false
+            route=GymRoute()
+            reopen=request
+        }
+        consume()
+    }
     val bars=remember { SnackbarHostState() }
     val scope=rememberCoroutineScope()
     val removed=s.local.trash.firstOrNull()
@@ -296,7 +313,7 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
                         when {
                             panel==4 -> TrashScreen(s,db,bars)
                             settings -> Settings(s,db,panel,checkUpdates) { route=screen.copy(panel=it,viaSettings=true) }
-                            page==0 -> Training(s,db,screen==route) { route=screen.copy(program=it) }
+                            page==0 -> Training(s,db,screen==route,reopen,{reopen=0}) { route=screen.copy(program=it) }
                             page==1 -> History(s,db,screen.day,{ route=screen.copy(day=it) },{
                                 savedPages.removeState(GymRoute().stateKey)
                                 route=GymRoute()
@@ -311,7 +328,13 @@ internal fun Local.syncIndicator(ui:Ui):SyncIndicator {
             }
         }
     }
-    if(finish && draft!=null) {
+    if(finish && draft!=null && draft.pendingSet==null && draft.paused.isNotEmpty()) {
+        LaunchedEffect(draft) { db.edit { it.resumeSet(draft.paused.keys.first()) } }
+    } else if(finish && draft?.pendingSet!=null) {
+        PendingDecision(s,db,{finish=false},{finish=false;reopen=draft.pendingSet.opened}) {
+            finish=db.state.value.local.draft?.let { it.count>0 || it.paused.isNotEmpty() }==true
+        }
+    } else if(finish && draft!=null) {
         val records=remember(draft,s.history,s.catalog) {
             draft.rows.filter { it.work.isNotEmpty() }.flatMap { row ->
                 personalBests(s.history,row,s.catalog[row.name]?.assisted==true)

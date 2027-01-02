@@ -14,6 +14,25 @@ import androidx.compose.ui.unit.dp
 
 private fun Ui.times(n:Int)=if(n==1) this("1 sesión","1 workout") else this("$n sesiones","$n workouts")
 
+internal fun Entry.workNumbers()=slotNumbers().filterIndexed { index,_ -> sets[index].type!="C" }
+
+@Composable internal fun WorkSets(row:Entry) {
+    val ui=LocalUi.current
+    val numbers=row.workNumbers()
+    Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        Text(ui.namedDate(row.day),style=fonts.titleSmall,modifier=Modifier.semantics { heading() })
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            row.work.forEachIndexed { index,lift ->
+                Column(Modifier.semantics(mergeDescendants=true) {}) {
+                    val number=numbers[index]
+                    Text(ui("Serie $number","Set $number"),style=fonts.labelMedium,color=colors.onSurfaceVariant)
+                    Text(ui.reps(lift),style=fonts.bodyLarge)
+                }
+            }
+        }
+    }
+}
+
 internal fun Prescription.explanation(ex:Exercise,ui:Ui):String {
     val n=ui.times(rule.sessions)
     return when(reason) {
@@ -81,9 +100,7 @@ internal fun Prescription.explanation(ex:Exercise,ui:Ui):String {
                 Caption(ui("Se compara el mismo entrenamiento en fechas distintas. Pueden pasar hasta 28 días entre sesiones y desde la última.",
                     "Only the same workout on different dates counts. Allow up to 28 days between workouts and since the last one."))
                 if(text.isEmpty()) Caption(ui("Incremento predeterminado de ","Default step of ")+ui.mass(ex.step))
-                if(!context.copied && sessions==current.sessions) context.suggestion.evidence.forEach { row ->
-                    DataRow(ui.date(row.day),row.work.joinToString("  ") { it.reps.fmt() }+" reps")
-                }
+                if(!context.copied && sessions==current.sessions) context.suggestion.evidence.forEach { WorkSets(it) }
                 context.sheet?.let { DataRow(ui("Referencia de la hoja","Spreadsheet reference"),ui.mass(it)) }
             }
         }
@@ -117,31 +134,21 @@ internal fun List<Best>.recordSummary(ui:Ui)=groupBy { it.name }.entries.joinToS
     }
 }
 
+internal data class TrendText(val title:String,val stable:Boolean)
+
+internal fun TrendComparison.text(ui:Ui,reps:Boolean):TrendText {
+    fun amount(value:Double)=if(reps) ui.totalReps(value) else ui.mass(value)
+    if(amount(earlier)==amount(recent)) return TrendText(ui("Estable","Stable"),true)
+    val label=if(recent>earlier) ui("En aumento","Rising") else ui("En descenso","Falling")
+    val change=percent?.let { "  "+(if(it>0) "+" else "")+ui.number(it.fmt())+"\u00a0%" }.orEmpty()
+    return TrendText(label+change,false)
+}
+
 @Composable internal fun TrendAnalysis(points:List<Sample>,reps:Boolean,lower:Boolean?) {
     val ui=LocalUi.current
-    val stats=remember(points) { compareTrend(points) }
+    val stats=remember(points) { compareTrend(points) } ?: return
     Gap(8)
-    if(stats==null) {
-        Caption(ui("La tendencia aparece con 4 días de datos.",
-            "Trends require 4 days of data."))
-        return
-    }
-    val (n,a,b)=stats
-    fun amount(value:Double)=(if(reps) ui.totalReps(value) else ui.mass(value)).replace(' ','\u00a0')
-    val first=amount(a)
-    val last=amount(b)
-    val stable=first==last
-    val delta=b-a
-    val label=when {
-        stable -> ui("Estable","Stable")
-        delta>0 -> ui("En aumento","Rising")
-        else -> ui("En descenso","Falling")
-    }
-    val percent=stats.percent?.takeUnless { stable }?.let { "  "+(if(it>0) "+" else "")+ui.number(it.fmt())+" %" }.orEmpty()
-    Text(label+percent,style=fonts.titleMedium,color=if(lower==null || stable) colors.onSurface
-        else dataColors.change(delta,colors.onSurfaceVariant,lower))
-    Caption(if(stable) ui("Promediaste $first los primeros $n\u00a0días con datos y los últimos\u00a0$n.",
-        "You averaged $first over both the first and last\u00a0$n recorded days.")
-        else ui("Promediaste $first los primeros $n\u00a0días con datos y $last los últimos\u00a0$n.",
-            "You averaged $first over the first\u00a0$n recorded days and $last over the last\u00a0$n."))
+    val summary=stats.text(ui,reps)
+    Text(summary.title,style=fonts.titleMedium,color=if(lower==null || summary.stable) colors.onSurface
+        else dataColors.change(stats.recent-stats.earlier,colors.onSurfaceVariant,lower))
 }

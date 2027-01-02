@@ -160,11 +160,11 @@ internal fun LazyListScope.exerciseReport(progress:ExerciseProgress?,ui:Ui,name:
     item(key="comparison-$name") { Comparison(progress) }
     item {
         Gap(20)
-        Heading(ui("Series por sesión","Sets by workout"))
+        Heading(ui("Historial","History"))
     }
     items(progress.sessions.asReversed(),key={it.start}) { session ->
         Gap(14)
-        val stamp=ui.date(session.day)+if(session.day in progress.repeatedDays) "  "+clock(session.start) else ""
+        val stamp=ui.namedDate(session.day)+if(session.day in progress.repeatedDays) "  "+clock(session.start) else ""
         DataRow(stamp,ui.sets(session.sets.size))
         Gap(6)
         val multi=session.sets.first().source!=session.sets.last().source

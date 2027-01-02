@@ -49,11 +49,14 @@ fun Archive.checked():Archive {
     val combined=book.copy(catalog=book.catalog+custom)
     draft?.let { w ->
         require(w.rows.distinctBy { it.name }.size==w.rows.size)
+        require(w.pendingSet?.validFor(w)!=false)
+        require(w.paused.all { (key,set) -> key==set.exercise && key!=w.pendingSet?.exercise && set.validFor(w) })
         require(w.repeatFrom==null || w.repeatFrom>0)
         require(w.restEdit==null || w.restEdit.valid())
         require(w.rows.all { it.name in combined.catalog && it.sets.size<=8 && it.target in 1..8 && it.sets.all { lift->lift.kg in 0.0..2000.0 && lift.reps in 1.0..999.0 && lift.reps%1==0.0 } })
     }
     preferences?.let { p ->
+        require(p.reminders.valid())
         require(p.muscleProfiles.all { (name,profile) -> name.isNotBlank() && profile.valid() })
         require(p.rules.all { (key,rule) -> key.isNotBlank() && rule.valid() })
         require(p.goals.all { (key,values) -> key.isNotBlank() && values.all { (m,v) -> m.validGoal(v) } })

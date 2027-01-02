@@ -76,7 +76,8 @@ private fun revisedAudit(before:Entry,after:Entry,raw:String):String {
             val lift=sets[i]
             val prev=prior[i]
             add(lift!=null && (flags?.getOrNull(i-1)?.jsonPrimitive?.booleanOrNull==true ||
-                lift.kg!=prev?.kg || lift.reps!=prev.reps || lift.missingKg!=prev.missingKg))
+                lift.kg!=prev?.kg || lift.reps!=prev.reps || lift.missingKg!=prev.missingKg ||
+                lift.at!=(if(prev.at>0) prev.at+delta else 0L)))
         } }
         (old["limites"] as? JsonObject)?.let { bounds ->
             putJsonObject("limites") { bounds.forEach { (key,value) ->

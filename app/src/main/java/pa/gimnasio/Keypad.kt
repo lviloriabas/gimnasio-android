@@ -94,6 +94,7 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
 @Composable fun NumberPad(
     initialKg:Double?,initialReps:String?=null,step:Double=0.1,limit:Double?=null,assisted:Boolean=false,
     submit:String,suggested:Boolean=false,reference:Lift?=null,hasNote:Boolean=false,clock:(@Composable ()->Unit)?=null,
+    changed:((Double?,Int?)->Unit)?=null,
     save:(Double,Int?)->Unit
 ) {
     val ui=LocalUi.current
@@ -120,6 +121,9 @@ internal fun Lift.canRepeat(limit:Double?):Boolean =
         weight!=null && limit!=null && weight>limit -> ui("Máximo del equipo  ","Equipment limit  ")+units.mass(limit)
         !body && reps.isNotEmpty() && count==null -> ui("Mínimo una repetición","Enter at least one rep")
         else -> null
+    }
+    if(changed!=null) LaunchedEffect(weight,count,message) {
+        changed(weight?.takeIf { limit==null || it<=limit },count)
     }
     fun press(key:String) {
         copied=false

@@ -228,13 +228,14 @@ import com.google.android.gms.common.GoogleApiAvailability
     val ui=LocalUi.current
     Heading(ui("Entrenamiento","Workout"),Modifier.padding(bottom=4.dp))
     Caption(ui("Unidad de peso","Weight unit"))
-    AutomaticChoice(ui("kg","lb"),"kg","lb",l.pounds) { value ->
+    AutomaticChoice("kg","lb",l.pounds) { value ->
         db.configure { it.copy(pounds=value) }
     }
     SettingSwitch(ui("Ejercicios en orden alfabético","Alphabetical exercises"),l.alpha) { value ->
         db.edit { it.copy(alpha=value) }
     }
     RestSettings(l,db)
+    ReminderSettings(l,db)
 }
 
 @Composable private fun LanguagePreferences(l:Local,db:Store) {
@@ -242,7 +243,7 @@ import com.google.android.gms.common.GoogleApiAvailability
     SettingsSection(ui("Idioma y formatos","Language and formats"))
     Options(listOf("Español","English"),l.english) { value -> db.edit { it.copy(english=value) } }
     Caption(ui("Separador decimal","Decimal separator"),Modifier.padding(top=6.dp))
-    AutomaticChoice(ui("1,5","1.5"),ui("Coma","Comma"),ui("Punto","Point"),l.decimalPoint) { value ->
+    AutomaticChoice(ui("Coma","Comma"),ui("Punto","Point"),l.decimalPoint) { value ->
         db.configure { it.copy(decimalPoint=value) }
     }
     Caption(ui("Formato de fecha","Date format"),Modifier.padding(top=6.dp))
@@ -255,9 +256,9 @@ import com.google.android.gms.common.GoogleApiAvailability
     }
 }
 
-@Composable private fun AutomaticChoice(default:String,first:String,second:String,value:Boolean?,onSelect:(Boolean?)->Unit) {
+@Composable private fun AutomaticChoice(first:String,second:String,value:Boolean?,onSelect:(Boolean?)->Unit) {
     val values=listOf(null,false,true)
-    Choices(listOf("Auto ($default)",first,second),values.indexOf(value),fitLabels=true) { onSelect(values[it]) }
+    Choices(listOf("Auto",first,second),values.indexOf(value),fitLabels=true) { onSelect(values[it]) }
 }
 
 @Composable private fun Options(labels:List<String>,second:Boolean,onSelect:(Boolean)->Unit) {

@@ -67,6 +67,26 @@ class RoutineProgressTest {
         assertEquals(Cue.REPS,improved.tips.single().cue)
         assertEquals(Cue.RANGE,state(listOf(row(past,6),row(t,7))).report().tips.single().cue)
     }
+    @Test fun adviceDistinguishesNextLoadFromPreviousWorkAndTotalsFromSets() {
+        val increase=state(listOf(row(past),row(t))).report().tips.single()
+        val (action,reason)=increase.advice(Ui())
+        assertTrue(action.contains("22,5\u00a0kg"))
+        assertTrue(reason.contains("20,0\u00a0kg"))
+        assertTrue(reason.contains("12\u00a0reps por serie en 2\u00a0sesiones"))
+        val assisted=increase.copy(exercise=ex.copy(name="Dominadas asistidas"),next=17.5)
+        assertTrue(assisted.advice(Ui()).first.contains("17,5\u00a0kg de ayuda"))
+        assertTrue(assisted.advice(Ui(english=true,pounds=true)).second.contains("lb assistance"))
+        val improved=state(listOf(row(past,9),row(t,10))).report().tips.single()
+        assertTrue(improved.advice(Ui()).first.contains("21\u00a0reps en total"))
+        assertTrue(improved.advice(Ui()).second.contains("20\u00a0reps"))
+    }
+    @Test fun adviceMatchesHistoryNumbersEvenWithWarmupsAndSkippedSlots() {
+        val entry=row(t).copy(sets=listOf(Lift(10.0,5.0,type="C"),Lift(20.0,10,t),Lift(20.0,6,t)),
+            cells=listOf(10.0,5.0,null,null,20.0,10.0,20.0,6.0))
+        val advice=state(listOf(entry.copy(start=past),entry)).report().tips.single()
+        assertEquals(listOf(3,4),entry.workNumbers())
+        assertTrue(advice.advice(Ui()).first.contains("serie\u00a04"))
+    }
     @Test fun targetsChangedMissingWeightsAndStaleHistoryDoNotTriggerIncreases() {
         val r=row(t)
         for(bad in listOf(row(t,12,22.5),r.copy(sets=r.sets.take(1)),r.copy(sets=r.sets.map { it.copy(missingKg=true) }))) {

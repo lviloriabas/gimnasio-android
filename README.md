@@ -4,7 +4,7 @@ Registra tus entrenamientos y consulta tu progreso sin conexión ni cuenta. Comp
 
 | Elige tu rutina | Registra una serie | Consulta el historial | Revisa el progreso |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/capturas/entrenar.png" width="240" alt="Rutina Torso A con ejercicios, series y repeticiones"> | <img src="docs/capturas/serie.png" width="240" alt="Elevaciones laterales con 9 kg y 12 repeticiones junto a la serie anterior"> | <img src="docs/capturas/historial.png" width="240" alt="Historial con el intervalo de fechas alineado a la izquierda, mapa muscular y series equivalentes en dos columnas"> | <img src="docs/capturas/progreso.png" width="240" alt="Trabajo por músculo en orden alfabético con barras de series directas e indirectas"> |
+| <img src="docs/capturas/entrenar.png" width="240" alt="Rutina Torso A con ejercicios, series y repeticiones"> | <img src="docs/capturas/serie.png" width="240" alt="Elevaciones laterales con 9 kg, 13 repeticiones y el botón para ajustar la hora"> | <img src="docs/capturas/historial.png" width="240" alt="Historial con el intervalo de fechas alineado a la izquierda, mapa muscular y series equivalentes en dos columnas"> | <img src="docs/capturas/progreso.png" width="240" alt="Trabajo por músculo en orden alfabético con barras de series directas e indirectas"> |
 
 ## Tu primera sesión
 
@@ -12,11 +12,24 @@ Registra tus entrenamientos y consulta tu progreso sin conexión ni cuenta. Comp
 2. Abre un ejercicio, introduce el peso y las repeticiones y pulsa **Guardar serie**. Toca **kg** o **lb** para cambiar de unidad.
 3. Pulsa **Finalizar** y confirma con **Guardar**. Solo se guardan los ejercicios que tengan series registradas.
 
-En **Historial** puedes repetir o corregir sesiones. En **Progreso**, compara tus resultados o toca una barra de **Rutina** para ver las series directas e indirectas por músculo. En **Peso** registra tu peso corporal.
+En **Historial** puedes repetir o corregir sesiones. En **Progreso**, toca una barra de **Rutina** para ver las series directas e indirectas por músculo.
+
+Si aparece un consejo, tócalo para ver el motivo. **Ver series** muestra las [repeticiones de cada serie por fecha](docs/capturas/consejo.png). **Ver ejercicio** abre la gráfica y el [historial del ejercicio](docs/capturas/ejercicio.png).
+
+En **Peso** puedes registrar tu peso corporal. La [gráfica de peso](docs/capturas/peso.png) compara tu promedio al inicio y al final del período elegido.
 
 Para ajustar los [grupos musculares](docs/grupos-musculares.md), toca el nombre de la rutina y abre **Catálogo de ejercicios**. Cada grupo adicional puede recibir una serie completa o media serie. El cambio se aplica también al historial.
 
 En [**Ajustes**](docs/capturas/ajustes.png) puedes cambiar el descanso, el tema, el idioma y los formatos. Si eliges **Auto**, la unidad de peso y el separador decimal siguen el idioma de la app.
+
+## Si olvidas guardar una serie
+
+En **Ajustes**, abre [**Recordatorios de series**](docs/capturas/recordatorios.png). Por defecto recibirás avisos a los 2 y 5 minutos de abrir la serie o de terminar el descanso activo. Permite las notificaciones para ver la serie con la pantalla bloqueada. Si el peso y las repeticiones están completos, puedes guardarla desde el aviso. Android puede retrasar los avisos si no permites alarmas exactas.
+
+- **Si terminaste antes**, toca el icono de reloj junto al cronómetro para [elegir cuánto tiempo pasó](docs/capturas/hora.png) o escribir la hora. El descanso se cuenta desde la hora elegida.
+- **Si la serie lleva abierta más de lo habitual**, la app te pregunta al guardarla. Puede sugerir una hora si tiene al menos tres registros comparables. Solo la usa si la aceptas y la marca con ≈ en el historial.
+- **Si cambias de ejercicio**, el [aviso de serie pendiente](docs/capturas/pendiente.png) te permite guardarla, descartarla o continuar sin guardarla. En este último caso, queda pendiente para retomarla antes de finalizar.
+- **Si ya guardaste el entrenamiento**, abre la sesión en **Historial**, pulsa el lápiz y toca la hora de la serie en [Editar sesión](docs/capturas/editar-sesion.png). También puedes tocar **Duración** para ajustar el final de la última serie. Pulsa **Guardar cambios**.
 
 ## Actualizaciones
 

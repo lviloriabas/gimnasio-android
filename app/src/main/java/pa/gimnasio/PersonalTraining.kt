@@ -45,7 +45,7 @@ internal fun State.saveExercise(ex:Exercise,note:String,create:Boolean):State {
 // Keep the same session key and full timing log for mixed sessions. Only the
 // spreadsheet projection is sent to the existing row/receipt protocol.
 internal fun State.finishWorkout():State {
-    val draft=local.draft?.takeIf { it.count>0 } ?: return this
+    val draft=local.draft?.takeIf { it.count>0 && it.pendingSet==null && it.paused.isEmpty() } ?: return this
     val days=plans().filter { it.routine==draft.plan.routine }
     val index=days.indexOfFirst { it.key()==draft.plan.key() }
     val w=draft.forHistory(days.getOrNull(index))

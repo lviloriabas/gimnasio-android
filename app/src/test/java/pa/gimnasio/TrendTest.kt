@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TrendTest {
+    @Test fun trendShowsOnlyDirectionAndApplicablePercentage() {
+        val rise=TrendComparison(2,70.0,71.1).text(Ui(),false)
+        assertEquals("En aumento  +1,6\u00a0%",rise.title)
+        val drop=TrendComparison(3,2.5,1.0).text(Ui(english=true,pounds=true),true)
+        assertEquals("Falling  -60\u00a0%",drop.title)
+        val flat=TrendComparison(4,70.0,70.01).text(Ui(),false)
+        assertTrue(flat.stable)
+        assertEquals("Estable",flat.title)
+        val zero=TrendComparison(2,0.0,KG_PER_LB).text(Ui(english=true,pounds=true),false)
+        assertEquals("Rising",zero.title)
+    }
     @Test fun selectNearestPointAndClampEdges() {
         assertEquals(0,sampleAt(-0.2f,5))
         assertEquals(3,sampleAt(0.7f,5))

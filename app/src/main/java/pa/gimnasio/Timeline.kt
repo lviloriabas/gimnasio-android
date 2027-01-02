@@ -5,11 +5,11 @@ import kotlinx.serialization.json.*
 import java.time.LocalDate
 
 // Open and save are observations, not guesses about when a repetition began.
-@Serializable data class SetEvent(val exercise:String,val index:Int,val opened:Long,val saved:Long)
+@Serializable data class SetEvent(val exercise:String,val index:Int,val opened:Long,val saved:Long,val timing:Timing=Timing.RECORDED)
 @Serializable data class SessionLog(val start:Long,val plan:String,val events:List<SetEvent>,val prescription:Plan?=null)
 fun List<Entry>.events()=flatMap { row ->
     row.sets.mapIndexedNotNull { i,lift ->
-        if(lift.at<=0) null else SetEvent(row.name,i,lift.openedAt,lift.at)
+        if(lift.at<=0) null else SetEvent(row.name,i,lift.openedAt,lift.at,lift.timing)
     }
 }.sortedBy { it.saved }
 
@@ -93,7 +93,14 @@ fun sessions(entries:List<Entry>,logs:Map<Long,SessionLog>,titles:Map<Long,Strin
         val events=rows.events().map { event ->
             recorded[event.exercise to event.index]?.takeIf { it.saved==event.saved } ?: event
         }
-        HistorySession(start,(log?.plan ?: titles[start])?.takeIf(String::isNotBlank),rows,events)
+        val timed=rows.map { row ->
+            row.copy(sets=row.sets.mapIndexed { i,lift ->
+                recorded[row.name to i]?.takeIf { it.saved==lift.at }?.let {
+                    lift.copy(openedAt=it.opened,timing=it.timing)
+                } ?: lift
+            })
+        }
+        HistorySession(start,(log?.plan ?: titles[start])?.takeIf(String::isNotBlank),timed,events)
     }.groupBy { date(it.start) }
 
 internal data class HistorySet(val label:String,val load:String,val reps:String,val time:String?)
@@ -109,7 +116,7 @@ internal fun Entry.slotNumbers():List<Int> {
 internal fun Lift.historySet(ui:Ui,number:Int,load:String=ui.load(this)):HistorySet {
     val label=ui("Serie $number","Set $number")+
         if(type=="C") ui(" (calentamiento)"," (warm-up)") else ""
-    return HistorySet(label,load,ui.reps(this),at.takeIf { it>0 }?.let(::clock))
+    return HistorySet(label,load,ui.reps(this),at.takeIf { it>0 }?.let { (if(timing==Timing.ESTIMATED) "≈" else "")+clock(it) })
 }
 
 internal fun Entry.historySets(ui:Ui):List<HistorySet> {

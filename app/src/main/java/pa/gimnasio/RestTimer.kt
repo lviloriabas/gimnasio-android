@@ -19,11 +19,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.*
 
-private fun Context.notificationsAllowed()=
+internal fun Context.notificationsAllowed()=
     (Build.VERSION.SDK_INT<33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED) &&
         getSystemService(NotificationManager::class.java).areNotificationsEnabled()
 
-private fun Context.precise()=Build.VERSION.SDK_INT<31 || getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+internal fun Context.precise()=Build.VERSION.SDK_INT<31 || getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
 @Composable internal fun RestSettings(l:Local,db:Store) {
     val ui=LocalUi.current
@@ -138,7 +138,7 @@ internal object RestAlarms {
         })
         val launch=PendingIntent.getActivity(ctx,ID,Intent(ctx,MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE)
-        val notice=Notification.Builder(ctx,channel).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+        val notice=Notification.Builder(ctx,channel).setSmallIcon(R.drawable.ic_notification)
             .setVisibility(Notification.VISIBILITY_PUBLIC).setAutoCancel(true).setContentIntent(launch)
             .setCategory(Notification.CATEGORY_REMINDER).setTimeoutAfter(120_000)
             .setContentTitle(ui("Descanso terminado","Rest complete"))

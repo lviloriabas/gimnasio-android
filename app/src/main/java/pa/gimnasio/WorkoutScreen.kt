@@ -58,22 +58,53 @@ import kotlinx.coroutines.*
                 val button=if(narrow) Modifier.weight(1f) else Modifier
                 TextButton(discard,button.heightIn(min=48.dp)) { Text(ui("Cancelar","Cancel"),color=colors.error) }
                 Spacer(Modifier.width(6.dp))
-                Button(finish,button,enabled=w.count>0) { Text(ui("Finalizar","Finish")) }
+                Button(finish,button,enabled=w.count>0 || w.pendingSet!=null || w.paused.isNotEmpty()) { Text(ui("Finalizar","Finish")) }
             }
         }
     }
 }
-@Composable fun Training(s:State,db:Store,active:Boolean,create:(String)->Unit) {
+@Composable fun Training(s:State,db:Store,active:Boolean,reopen:Long,consume:()->Unit,create:(String)->Unit) {
     val ui=LocalUi.current
     val b=s.visible
     val compact=narrowLayout
     var remove by rememberSaveable { mutableStateOf<String?>(null) }
     var reset by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableLongStateOf(0) }
+    var opening by rememberSaveable { mutableStateOf(false) }
     val w=s.local.draft
     val p=s.currentPlan()
     var choose by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf<String?>(null) }
+    var destination by rememberSaveable { mutableStateOf<String?>(null) }
+    val pending=w?.pendingSet
+    fun open(exercise:String) {
+        if(pending!=null && pending.exercise!=exercise && db.state.value.local.draft?.pendingSet!=null) {
+            destination=exercise
+            return
+        }
+        val held=w?.paused?.get(exercise)
+        if(held!=null) db.edit { it.resumeSet(exercise) }
+        val current=held ?: pending?.takeIf { it.exercise==exercise }
+        opening=current==null
+        opened=current?.opened ?: now()
+        name=exercise
+    }
+    LaunchedEffect(reopen,active) {
+        if(active && reopen>0L) {
+            if(pending!=null && pending.opened==reopen) {
+                destination=null
+                open(pending.exercise)
+            }
+            consume()
+        }
+    }
+    destination?.let { next ->
+        if(pending==null) LaunchedEffect(next) { destination=null;open(next) }
+        else PendingDecision(s,db,{destination=null},{destination=null;open(pending.exercise)},canPause=true) {
+            destination=null
+            open(next)
+        }
+    }
     val manual=s.local.trainingOrders[p.key()]
     val rows=remember(w,p,manual) {
         w?.rows ?: s.local.orderedPlan(p).goals.map { Entry(it.key,0,emptyList(),it.value) }
@@ -90,6 +121,7 @@ import kotlinx.coroutines.*
         ui.ordered(if(filter) rows.filter { it.sets.size<it.target } else rows,alphabetic) { it.name }
     }
     fun start(extra:Exercise?=null) {
+        opening=true
         opened=now()
         db.edit { local->
             val active=local.draft ?: Workout(p,0,rows)
@@ -99,7 +131,7 @@ import kotlinx.coroutines.*
     if(adding) ExerciseChooser(s,db,rows.map { it.name }.toSet(),{adding=false}) {
         start(it)
         adding=false
-        name=it.name
+        open(it.name)
     }
     val muscles=remember(p,rows,b.catalog) {
         rows.flatMap { b.catalog[it.name]?.muscles.orEmpty().entries }.groupBy { it.key }.mapValues { it.value.maxOf { x->x.value } }
@@ -167,7 +199,7 @@ import kotlinx.coroutines.*
                 if(idx==displayed.lastIndex) 24.dp else 5.dp,if(idx==displayed.lastIndex) 24.dp else 5.dp)
             Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=1.dp).clip(shape)
                 .background(if(partial) colors.secondaryContainer else colors.surfaceContainer)
-                .clickable { opened=now();name=r.name }.padding(horizontal=14.dp,vertical=12.dp),
+                .clickable { open(r.name) }.padding(horizontal=14.dp,vertical=12.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 if(w==null) ExerciseThumbnail(ex.name)
                 else if(done) Icon(Icons.Rounded.CheckCircle,ui("Completado","Completed"),Modifier.width(36.dp),tint=colors.primary)
@@ -190,6 +222,8 @@ import kotlinx.coroutines.*
                             personalBests(historyByName[r.name].orEmpty(),r,ex.assisted)
                         })
                     }
+                    if(w!=null && (r.name in w.paused || r.name==pending?.exercise))
+                        Caption(ui("Serie pendiente","Unsaved set"))
                     s.local.exerciseNotes[r.name]?.let { NotePreview(it) }
                 }
                 if(!compact) Column(Modifier.padding(start=8.dp),horizontalAlignment=Alignment.End) {
@@ -214,26 +248,66 @@ import kotlinx.coroutines.*
     }
     if(choose) ProgramPicker(s,db,{choose=false},{choose=false;create(it)})
     val r=rows.find { it.name==name } ?: return
+    val ex=b.catalog.getValue(r.name)
+    val today=historyToday()
+    val context=remember(s.history,s.logs,s.book,s.local.rules,p,r.name,r.target,today,w?.repeatFrom,ex) {
+        s.trainingContext(p,ex,r.target,today)
+    }
+    // Only an explicit open or an in-app save starts another pending set.
+    // A notification that saves or discards closes this editor instead.
+    if(w!=null && r.sets.size<ex.maxSets) {
+        if(pending==null || pending.opened!=opened) {
+            LaunchedEffect(opened,r.sets.size) {
+                if(pending==null && opening && opened>0L) {
+                    opening=false
+                    val (_,kg,reps)=context.defaults(r,r.sets.size,ex.limit)
+                    val draft=PendingSet(r.name,r.sets.size,opened,kg?.takeIf { it in 0.0..(ex.limit ?: 2000.0) },
+                        reps?.takeIf { it%1==0.0 && it in 1.0..999.0 }?.toInt())
+                    db.edit { local ->
+                        val current=local.draft
+                        if(current==null || current.pendingSet!=null || !draft.validFor(current)) local
+                        else local.copy(draft=current.copy(pendingSet=draft))
+                    }
+                } else name=null
+            }
+            return
+        }
+    }
     // Recalculate the sheet height when the preview turns into the set editor.
     key(r.name,w!=null) {
         val note=s.local.exerciseNotes[r.name].orEmpty()
         val height=with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
         Sheet({name=null},compact=w!=null && height<730.dp) {
-            val ex=b.catalog.getValue(r.name)
-            val today=historyToday()
-            val context=remember(s.history,s.logs,s.book,s.local.rules,p,r.name,r.target,today,w?.repeatFrom,ex) {
-                s.trainingContext(p,ex,r.target,today)
-            }
             val last=context.last
             fun saveNote(text:String) { db.configure { it.withExerciseNote(r.name,text) } }
             if(w!=null) {
-                SetEditor(r,ex,context,s.history,s.local.goals[r.name].orEmpty(),s.restEnd(),db,w.first ?: opened,note,::saveNote,{ name=null;remove=r.name }) { index,set ->
-                    val lift=set?.copy(openedAt=opened.takeIf { it in 1..set.at } ?: set.at)
-                    val edited=w.edit(r.name,index,lift)
-                    val changed=if(edited.count==0) edited.copy(start=0) else edited
-                    opened=now()
-                    db.edit { it.copy(draft=changed) }
-                    if(set!=null && index==r.sets.size && index+1>=r.target) name=null
+                SetEditor(r,ex,context,s,s.history,s.local.goals[r.name].orEmpty(),s.restEnd(),db,w.first ?: opened,note,::saveNote,{ name=null;remove=r.name }) { index,set ->
+                    if(set!=null && index==r.sets.size && pending!=null) {
+                        var committed=false
+                        db.update { state ->
+                            val current=state.local.draft?.pendingSet
+                            if(current==null || current.opened!=pending.opened || current.index!=index) return@update state
+                            val input=current.copy(kg=set.kg,reps=set.reps.toInt())
+                            val updated=state.copy(local=state.local.changeSet(current,input))
+                            val saved=updated.confirmSet(input,set.at,set.timing)
+                            committed=saved!==updated
+                            saved
+                        }
+                        if(committed) {
+                            if(index+1>=r.target) name=null else {
+                                opening=true
+                                opened=if(set.timing==Timing.RECORDED && now()-set.at<1000) set.at else now()
+                            }
+                        }
+                    } else {
+                        db.edit { local ->
+                            val current=local.draft ?: return@edit local
+                            val edited=current.edit(r.name,index,set)
+                            local.copy(draft=edited.copy(start=if(edited.count==0) 0 else edited.start,
+                                pendingSet=edited.pendingSet?.let { it.copy(index=if(set==null) it.index-1 else it.index) }))
+                        }
+                        if(set==null && pending==null) { opening=true;opened=now() }
+                    }
                 }
             } else {
                 Text(ex.name,style=fonts.titleLarge,fontWeight=FontWeight.Bold)
@@ -283,7 +357,7 @@ import kotlinx.coroutines.*
     else Text(elapsed((tick-started).coerceAtLeast(0)/1000),color=colors.primary,style=fonts.labelLarge.copy(fontFeatureSettings="tnum"))
 }
 
-@Composable internal fun SetEditor(row:Entry,ex:Exercise,context:TrainingContext,history:List<Entry>,
+@Composable internal fun SetEditor(row:Entry,ex:Exercise,context:TrainingContext,state:State,history:List<Entry>,
     goals:Map<Measure,Double>,end:Long,db:Store,started:Long,
     note:String,saveNote:(String)->Unit,remove:()->Unit,save:(Int,Lift?)->Unit) {
     val ui=LocalUi.current
@@ -340,11 +414,35 @@ import kotlinx.coroutines.*
     }
     if(index>=ex.maxSets) { Caption(ui("Toca una serie para corregirla.","Tap a set to edit it."));return }
     key(index,row.sets.size,context.suggestion.rule) {
-        NumberPad(suggestion,reps?.takeIf { it%1==0.0 }?.fmt().orEmpty(),context.suggestion.step,ex.limit,ex.assisted,
+        val draft=state.local.draft?.pendingSet?.takeIf { edit==null && it.exercise==ex.name && it.index==index }
+        var timing by rememberSaveable { mutableStateOf(false) }
+        fun submit(at:Long,source:Timing) {
+            if(draft?.kg!=null && draft.reps!=null) save(index,Lift(draft.kg,draft.reps.toDouble(),at,timing=source))
+        }
+        if(timing && draft!=null) SaveTimeSheet(state,draft,{timing=false},::submit)
+        val initialKg=if(draft==null) suggestion else draft.kg
+        val initialReps=if(draft==null) reps else draft.reps?.toDouble()
+        NumberPad(initialKg,initialReps?.takeIf { it%1==0.0 }?.fmt().orEmpty(),context.suggestion.step,ex.limit,ex.assisted,
             if(edit==null) ui("Guardar serie","Save set") else ui("Corregir","Update"),
             suggested=previous==null,reference=reference,hasNote=true,
-            clock={ SetClock(started,end,db) }
-        ) { kg,n -> save(index,Lift(kg,n!!,now())) }
+            clock={
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    SetClock(started,end,db)
+                    if(draft!=null) IconButton({timing=true},enabled=draft.ready()) {
+                        Icon(Icons.Rounded.History,ui("Guardar con otra hora","Save at another time"),tint=if(draft.ready()) colors.primary else colors.outline)
+                    }
+                }
+            },
+            changed=if(draft==null) null else ({ kg,n ->
+                if(draft.kg!=kg || draft.reps!=n) db.edit { local ->
+                    val current=local.draft?.pendingSet
+                    if(current?.opened!=draft.opened) local else local.changeSet(current,current.copy(kg=kg,reps=n))
+                }
+            })
+        ) { kg,n ->
+            val at=now()
+            if(draft!=null && state.unusual(draft,at)) timing=true else save(index,Lift(kg,n!!,at))
+        }
     }
     if(edit!=null) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {

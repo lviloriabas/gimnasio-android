@@ -103,6 +103,11 @@ import java.time.YearMonth
     var slot by rememberSaveable { mutableIntStateOf(0) }
     var discard by rememberSaveable { mutableStateOf(false) }
     var failure by rememberSaveable { mutableStateOf("") }
+    var timeRow by rememberSaveable { mutableIntStateOf(-1) }
+    var timeIndex by rememberSaveable { mutableIntStateOf(-1) }
+    var duration by rememberSaveable { mutableStateOf(false) }
+    val events=remember(rows) { rows.events() }
+    val begin=events.firstOrNull()?.let { if(it.opened in 1..it.saved) it.opened else it.saved }
     val changed=remember(rows) { !original.sameSession(rows) }
     fun leave() { if(changed) discard=true else close(false) }
     fun update(list:List<Entry>) { content=codec.encodeToString(list);failure="" }
@@ -118,6 +123,14 @@ import java.time.YearMonth
         LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             item {
                 Heading(name)
+                if(begin!=null && (events.size>1 || events.first().opened>0)) {
+                    val last=events.last()
+                    SettingLink(ui("Duración","Duration")+"  "+elapsed((last.saved-begin)/1000)) {
+                        duration=true
+                        timeRow=rows.indexOfFirst { it.name==last.exercise }
+                        timeIndex=last.index
+                    }
+                }
                 TextButton({picking=true},contentPadding=PaddingValues(horizontal=0.dp)) {
                     Icon(Icons.Rounded.CalendarMonth,ui("Cambiar fecha","Change date"),Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
@@ -140,7 +153,12 @@ import java.time.YearMonth
                             if(index>0) Gap(8)
                             Row(Modifier.fillMaxWidth().clickable(onClickLabel=ui("Editar serie","Edit set")) { open(i,numbers[index]) }
                                 .heightIn(min=50.dp),verticalAlignment=Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) { SetLine(set,narrowLayout || row.sets[index].type=="C") }
+                                Box(Modifier.weight(1f)) { SetLine(set,true) }
+                                TextButton({
+                                    timeRow=i
+                                    timeIndex=index
+                                    duration=false
+                                }) { Text(set.time ?: ui("Hora","Time")) }
                                 Spacer(Modifier.width(12.dp))
                                 Icon(Icons.Rounded.Edit,null,Modifier.size(17.dp),tint=colors.onSurfaceVariant)
                             }
@@ -158,6 +176,15 @@ import java.time.YearMonth
             } catch(e:Conflict) { failure=e.message.orEmpty() }
         }
         Gap(12)
+    }
+    if(timeRow in rows.indices) {
+        val row=rows[timeRow]
+        val bounds=rows.timeBounds(row,timeIndex,now())
+        TimeEditor(row.sets[timeIndex].at.takeIf { it>0 } ?: bounds.first,bounds,
+            if(duration) begin else null,{timeRow=-1}) { time ->
+            update(rows.retime(row,timeIndex,time))
+            timeRow=-1
+        }
     }
     if(picking) RecordCalendar(rows.first().day,{picking=false}) { day ->
         update(rows.onDay(day))
@@ -179,7 +206,7 @@ import java.time.YearMonth
                 // A set removed and re-added within this draft keeps its original timing.
                 val lifts=corrected.sets.toMutableList()
                 val index=corrected.slotNumbers().indexOf(slot)
-                lifts[index]=lifts[index].copy(at=saved.at,openedAt=saved.openedAt,type=saved.type)
+                lifts[index]=lifts[index].copy(at=saved.at,openedAt=saved.openedAt,type=saved.type,timing=saved.timing)
                 corrected.copy(sets=lifts)
             } else corrected
             update(next)

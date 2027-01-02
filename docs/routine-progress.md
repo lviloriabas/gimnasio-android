@@ -28,7 +28,9 @@ En **Entrenar**, abre un ejercicio y pulsa **Progresión**. Si ya hay una propue
 
 La propuesta exige completar todas las series previstas con el mismo peso y alcanzar en cada una el extremo superior del rango de repeticiones. Se compara el mismo día de la misma rutina en fechas distintas. Pueden pasar hasta 28 días desde la última sesión y entre las sesiones que cuentan. En entrenamiento libre solo se usan registros identificados como libres. Las cargas anteriores pueden servir de referencia aunque falten datos para recomendar un cambio.
 
-El incremento se suma al peso o se resta a la asistencia, respetando los límites del equipo. **Cómo se calcula** muestra las sesiones que cuentan. Puedes ajustar la propuesta antes de guardar una serie. El informe de rutina muestra como máximo un consejo. Puede sugerir una repetición más cuando todas las series mejoran y el aumento total es de al menos dos repeticiones.
+El incremento se suma al peso o se resta a la asistencia, respetando los límites del equipo. **Cómo se calcula** muestra las sesiones que cuentan. Puedes ajustar la propuesta antes de guardar una serie.
+
+En **Progreso**, el informe de rutina muestra como máximo un consejo. Puede sugerir una repetición más cuando todas las series mejoran y el aumento total es de al menos dos repeticiones. Toca el consejo para ver el motivo y pulsa **Ver series** para consultar el objetivo y las [repeticiones por sesión](capturas/consejo.png). El desglose conserva los números de serie del historial y excluye los calentamientos.
 
 ## Objetivos y récords
 

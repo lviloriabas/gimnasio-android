@@ -66,6 +66,11 @@ internal fun Ui.namedDate(day:LocalDate):String {
 internal fun Ui.weekSpan()=if(sundayFirst) this("De domingo a sábado","Sunday to Saturday")
     else this("De lunes a domingo","Monday to Sunday")
 
+internal fun Ui.monthSpan(from:LocalDate,to:LocalDate):String {
+    fun label(day:LocalDate)=shortMonth(day).replaceFirstChar { it.uppercaseChar() }
+    return if(from.month==to.month) label(from) else "${label(from)} – ${label(to)}"
+}
+
 internal fun Ui.weekLabel(from:LocalDate,to:LocalDate):Pair<String,String> {
     if(from.month!=to.month || from.year!=to.year) return shortDate(from) to ("– "+shortDate(to))
     val days=if(from==to) from.dayOfMonth.toString() else "${from.dayOfMonth}–${to.dayOfMonth}"

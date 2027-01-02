@@ -24,6 +24,11 @@ class ChartCalendarTest {
         assertEquals("Del 27 de abr. al 3 de may. de 2026",Ui().historyWeek(april).replace('\u00a0',' '))
         assertEquals("Apr 27 \u2013 May 3, 2026",Ui(true,true).historyWeek(april).replace('\u00a0',' '))
     }
+    @Test fun monthNavigationNamesOnlyTheMonthsShown() {
+        assertEquals("Dic. – Ene.",Ui().monthSpan(sunday.minusDays(30),sunday))
+        assertEquals("Dec – Jan",Ui(true).monthSpan(sunday.minusDays(30),sunday))
+        assertEquals("Ene.",Ui().monthSpan(monday.withDayOfMonth(1),monday.withDayOfMonth(31)))
+    }
     @Test fun barLabelsUseIncludedDatesEvenAcrossNewYear() {
         assertEquals("28 dic." to "– 3 ene.",Ui().weekLabel(sunday.minusDays(6),sunday))
         assertEquals("4–10" to "ene.",Ui().weekLabel(monday,monday.plusDays(6)))

@@ -179,7 +179,7 @@ internal fun <T> Ui.musclesByName(groups:Map<String,T>)=ordered(groups.entries.t
                 IconButton(previous,enabled=hasEarlier) {
                     Icon(Icons.Rounded.ChevronLeft,ui("Mes anterior","Previous month"))
                 }
-                Text(ui("${weeks.size} semanas","${weeks.size} weeks"),style=fonts.bodyMedium,color=colors.onSurfaceVariant)
+                Text(ui.monthSpan(weeks.first().from,weeks.last().to),style=fonts.bodyMedium,color=colors.onSurfaceVariant)
                 IconButton(next,enabled=hasLater) {
                     Icon(Icons.Rounded.ChevronRight,ui("Mes siguiente","Next month"))
                 }

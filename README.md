@@ -4,7 +4,7 @@ Registra tus entrenamientos y consulta tu progreso sin conexión ni cuenta. Comp
 
 | Elige tu rutina | Registra una serie | Consulta el historial | Revisa el progreso |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/capturas/entrenar.png" width="240" alt="Rutina Torso A con ejercicios, series y repeticiones"> | <img src="docs/capturas/serie.png" width="240" alt="Elevaciones laterales con 9 kg, 13 repeticiones y el botón para ajustar la hora"> | <img src="docs/capturas/historial.png" width="240" alt="Historial con el intervalo de fechas alineado a la izquierda, mapa muscular y series equivalentes en dos columnas"> | <img src="docs/capturas/progreso.png" width="240" alt="Gráfica de series de cinco semanas con flechas para cambiar de mes"> |
+| <img src="docs/capturas/entrenar.png" width="240" alt="Rutina Torso A con ejercicios, series y repeticiones"> | <img src="docs/capturas/serie.png" width="240" alt="Elevaciones laterales con 9 kg, 13 repeticiones y el botón para ajustar la hora"> | <img src="docs/capturas/historial.png" width="240" alt="Historial con el intervalo de fechas alineado a la izquierda, mapa muscular y series equivalentes en dos columnas"> | <img src="docs/capturas/progreso.png" width="240" alt="Gráfica de series con los meses de diciembre y enero entre las flechas de navegación"> |
 
 ## Tu primera sesión
 
